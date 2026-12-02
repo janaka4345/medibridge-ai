@@ -1,0 +1,13 @@
+:root {
+  --bg: #f4f9f8;
+  --fg: #16302e;
+  --muted: #4a6663;
+  --border: #c5d9d5;
+  --accent: #0f6b63;
+  --accent-fg: #f4f9f8;
+  --link: #0b5c78;
+  --code-bg: #e4f0ee;
+  --callout-bg: #e7f3f1;
+  --callout-border: #0f6b63;
+  --masthead-bg: #ebf5f3;
+}

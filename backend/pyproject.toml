@@ -1,0 +1,43 @@
+[project]
+name = "deep-agent-test"
+version = "0.1.0"
+description = "Production FastAPI backend for Deep Agent AI services"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.18.5",
+    "boto3>=1.43.46",
+    "celery[redis]>=5.6.3",
+    "deepagents>=0.6.12",
+    "fastapi[standard]>=0.139.0",
+    "flower>=2.0.1",
+    "langchain-openai>=0.3.0",
+    "langchain-tavily>=0.2.18",
+    "psycopg[binary,pool]>=3.2.0",
+    "pydantic-settings>=2.8.0",
+    "python-dotenv>=1.2.2",
+    "python-jose[cryptography]>=3.3.0",
+    "sqlalchemy[asyncio]>=2.0.51",
+    "tavily-python>=0.7.26",
+]
+
+[project.optional-dependencies]
+checkpointer = [
+    "langgraph-checkpoint-postgres>=2.0.0",
+]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.25.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = [
+    "app/features/chat/tests",
+    "app/features/deep_research/tests",
+    "app/shared/tests",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+

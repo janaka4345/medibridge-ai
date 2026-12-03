@@ -21,7 +21,7 @@ COMPOSE_DEV_B64="$(base64 -w0 compose.dev.yaml)"
 CADDYFILE_B64="$(base64 -w0 infra/docker/caddy/Caddyfile)"
 
 REMOTE_SCRIPT="$(cat <<EOF
-set -euo pipefail
+set -eu
 
 mkdir -p /opt/medibridge/infra/docker/caddy
 mkdir -p /run/medibridge
@@ -33,15 +33,17 @@ printf '%s' '${COMPOSE_DEV_B64}' | base64 -d > /opt/medibridge/compose.dev.yaml
 printf '%s' '${CADDYFILE_B64}' | base64 -d > /opt/medibridge/infra/docker/caddy/Caddyfile
 
 # Materialize /medibridge/dev/* SSM SecureString parameters into tmpfs (/run/medibridge/dev.env)
-aws ssm get-parameters-by-path \
-  --region '${AWS_REGION}' \
-  --path '/medibridge/dev' \
-  --with-decryption \
-  --recursive \
-  --output json | python3 -c '
-import json, os, sys
-data = json.load(sys.stdin)
-params = sorted(data.get("Parameters", []), key=lambda p: p["Name"])
+python3 - <<'PY'
+import os
+import boto3
+
+ssm = boto3.client("ssm", region_name="${AWS_REGION}")
+paginator = ssm.get_paginator("get_parameters_by_path")
+params = []
+for page in paginator.paginate(Path="/medibridge/dev", Recursive=True, WithDecryption=True):
+    params.extend(page.get("Parameters", []))
+
+params.sort(key=lambda p: p["Name"])
 tmp_path = "/run/medibridge/dev.env.tmp"
 final_path = "/run/medibridge/dev.env"
 fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -51,7 +53,8 @@ with os.fdopen(fd, "w", encoding="utf-8") as fh:
         val = str(param["Value"]).replace("\r", "").replace("\n", "")
         fh.write(f"{key}={val}\n")
 os.replace(tmp_path, final_path)
-'
+print(f"Materialized {len(params)} SSM parameters to {final_path}")
+PY
 
 cd /opt/medibridge
 export COMPOSE_FILE="compose.yml:compose.published.yaml:compose.dev.yaml"

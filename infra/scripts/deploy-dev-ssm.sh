@@ -6,7 +6,12 @@ set -euo pipefail
 : "${API_IMAGE:?API_IMAGE digest reference is required}"
 : "${WEB_IMAGE:?WEB_IMAGE digest reference is required}"
 : "${CRAWLER_IMAGE:?CRAWLER_IMAGE digest reference is required}"
-DEV_DOMAIN="${DEV_DOMAIN:-dev.medibridge-ai.orynlabs.site}"
+if [ -z "${DEV_DOMAIN:-}" ] && [ -n "${DEV_BASE_URL:-}" ]; then
+  DEV_DOMAIN="${DEV_BASE_URL#http://}"
+  DEV_DOMAIN="${DEV_DOMAIN#https://}"
+  DEV_DOMAIN="${DEV_DOMAIN%%/*}"
+fi
+DEV_DOMAIN="${DEV_DOMAIN:?DEV_DOMAIN or DEV_BASE_URL is required}"
 
 # Base64-encode deployment manifests from the exact checked-out commit so EC2
 # always matches the commit being deployed with zero manual file drift.
@@ -111,21 +116,20 @@ for _ in $(seq 1 90); do
   esac
 done
 
-echo "=== SSM Standard Output ==="
-aws ssm get-command-invocation \
+INVOCATION_JSON="$(aws ssm get-command-invocation \
   --region "${AWS_REGION}" \
   --command-id "${COMMAND_ID}" \
   --instance-id "${EC2_INSTANCE_ID}" \
-  --query "StandardOutputContent" \
-  --output text || true
+  --output json || echo '{}')"
 
-echo "=== SSM Standard Error ==="
-aws ssm get-command-invocation \
-  --region "${AWS_REGION}" \
-  --command-id "${COMMAND_ID}" \
-  --instance-id "${EC2_INSTANCE_ID}" \
-  --query "StandardErrorContent" \
-  --output text || true
+python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+print("=== SSM Standard Output ===")
+print(data.get("StandardOutputContent", ""))
+print("=== SSM Standard Error ===")
+print(data.get("StandardErrorContent", ""))
+' <<< "${INVOCATION_JSON}"
 
 if [ "${STATUS}" != "Success" ]; then
   echo "SSM deploy command failed with status: ${STATUS}" >&2

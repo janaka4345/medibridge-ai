@@ -5,6 +5,20 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      api_image:
+        description: "Immutable api image digest reference (ghcr.io/.../api@sha256:...)"
+        required: true
+        type: string
+      web_image:
+        description: "Immutable web image digest reference (ghcr.io/.../web@sha256:...)"
+        required: true
+        type: string
+      crawler_image:
+        description: "Immutable crawler image digest reference (ghcr.io/.../crawler@sha256:...)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,6 +30,7 @@ concurrency:
 jobs:
   backend:
     name: backend
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -91,6 +106,7 @@ jobs:
 
   frontend:
     name: frontend
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -452,7 +468,16 @@ jobs:
   deploy-dev:
     name: deploy-dev
     needs: [publish, e2e, attest]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      (
+        (github.event_name == 'push' &&
+          needs.publish.result == 'success' &&
+          needs.e2e.result == 'success' &&
+          needs.attest.result == 'success') ||
+        github.event_name == 'workflow_dispatch'
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -469,13 +494,48 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Resolve target image digests
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUB_API_IMAGE: ${{ needs.publish.outputs.api_image }}
+          PUB_WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
+          PUB_CRAWLER_IMAGE: ${{ needs.publish.outputs.crawler_image }}
+          INPUT_API_IMAGE: ${{ inputs.api_image }}
+          INPUT_WEB_IMAGE: ${{ inputs.web_image }}
+          INPUT_CRAWLER_IMAGE: ${{ inputs.crawler_image }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            API_REF="$INPUT_API_IMAGE"
+            WEB_REF="$INPUT_WEB_IMAGE"
+            CRAWLER_REF="$INPUT_CRAWLER_IMAGE"
+          else
+            API_REF="$PUB_API_IMAGE"
+            WEB_REF="$PUB_WEB_IMAGE"
+            CRAWLER_REF="$PUB_CRAWLER_IMAGE"
+          fi
+          for ref in "$API_REF" "$WEB_REF" "$CRAWLER_REF"; do
+            if [[ "$ref" != *"@sha256:"* ]]; then
+              echo "Expected immutable @sha256: digest reference, got: ${ref}" >&2
+              exit 1
+            fi
+          done
+          {
+            echo "api_image=${API_REF}"
+            echo "web_image=${WEB_REF}"
+            echo "crawler_image=${CRAWLER_REF}"
+            echo "api_name=${API_REF%%@*}"
+            echo "web_name=${WEB_REF%%@*}"
+            echo "crawler_name=${CRAWLER_REF%%@*}"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Verify Sigstore build provenance attestations
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          API_IMAGE: ${{ needs.publish.outputs.api_image }}
-          WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
-          CRAWLER_IMAGE: ${{ needs.publish.outputs.crawler_image }}
+          API_IMAGE: ${{ steps.target.outputs.api_image }}
+          WEB_IMAGE: ${{ steps.target.outputs.web_image }}
+          CRAWLER_IMAGE: ${{ steps.target.outputs.crawler_image }}
         run: |
           for ref in "$API_IMAGE" "$WEB_IMAGE" "$CRAWLER_IMAGE"; do
             echo "Verifying attestation for ${ref}"
@@ -495,10 +555,10 @@ jobs:
         env:
           AWS_REGION: ${{ vars.AWS_REGION }}
           EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          API_IMAGE: ${{ needs.publish.outputs.api_image }}
-          WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
-          CRAWLER_IMAGE: ${{ needs.publish.outputs.crawler_image }}
-          DEV_DOMAIN: dev.medibridge-ai.orynlabs.site
+          API_IMAGE: ${{ steps.target.outputs.api_image }}
+          WEB_IMAGE: ${{ steps.target.outputs.web_image }}
+          CRAWLER_IMAGE: ${{ steps.target.outputs.crawler_image }}
+          DEV_BASE_URL: ${{ vars.DEV_BASE_URL }}
         run: bash infra/scripts/deploy-dev-ssm.sh
 
       - name: Wait for live dev HTTPS endpoint readiness
@@ -506,14 +566,14 @@ jobs:
           DEV_BASE_URL: ${{ vars.DEV_BASE_URL }}
         run: |
           for i in $(seq 1 24); do
-            if curl -fsS "${DEV_BASE_URL}/readyz" >/dev/null 2>&1; then
+            if curl -fsS "${DEV_BASE_URL}/api/config" >/dev/null 2>&1; then
               echo "Live dev endpoint is ready."
               exit 0
             fi
-            echo "Waiting for ${DEV_BASE_URL}/readyz (attempt ${i}/24)..."
+            echo "Waiting for ${DEV_BASE_URL}/api/config (attempt ${i}/24)..."
             sleep 5
           done
-          echo "Timed out waiting for ${DEV_BASE_URL}/readyz" >&2
+          echo "Timed out waiting for ${DEV_BASE_URL}/api/config" >&2
           exit 1
 
       - name: Set up pnpm
@@ -558,12 +618,12 @@ jobs:
 
       - name: Update deployed-dev tag on verified digests
         env:
-          API_NAME: ${{ needs.publish.outputs.api_name }}
-          API_IMAGE: ${{ needs.publish.outputs.api_image }}
-          WEB_NAME: ${{ needs.publish.outputs.web_name }}
-          WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
-          CRAWLER_NAME: ${{ needs.publish.outputs.crawler_name }}
-          CRAWLER_IMAGE: ${{ needs.publish.outputs.crawler_image }}
+          API_NAME: ${{ steps.target.outputs.api_name }}
+          API_IMAGE: ${{ steps.target.outputs.api_image }}
+          WEB_NAME: ${{ steps.target.outputs.web_name }}
+          WEB_IMAGE: ${{ steps.target.outputs.web_image }}
+          CRAWLER_NAME: ${{ steps.target.outputs.crawler_name }}
+          CRAWLER_IMAGE: ${{ steps.target.outputs.crawler_image }}
         run: |
           docker buildx imagetools create -t "${API_NAME}:deployed-dev" "${API_IMAGE}"
           docker buildx imagetools create -t "${WEB_NAME}:deployed-dev" "${WEB_IMAGE}"

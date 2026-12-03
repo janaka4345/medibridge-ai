@@ -23,7 +23,11 @@ const composeEnv = {
     : {}),
 }
 
-function run(command, args, { cwd = repoRoot, env = composeEnv } = {}) {
+function run(
+  command,
+  args,
+  { cwd = repoRoot, env = composeEnv, allowFailure = false } = {},
+) {
   const result = spawnSync(command, args, {
     cwd,
     env,
@@ -31,13 +35,17 @@ function run(command, args, { cwd = repoRoot, env = composeEnv } = {}) {
     shell: process.platform === 'win32',
   })
   if (result.error) {
+    if (allowFailure) {
+      return result
+    }
     throw result.error
   }
-  if (result.status !== 0) {
+  if (!allowFailure && result.status !== 0) {
     throw new Error(
       `Command failed (${result.status}): ${command} ${args.join(' ')}`,
     )
   }
+  return result
 }
 
 let exitCode = 0
@@ -45,26 +53,17 @@ let exitCode = 0
 try {
   if (usePublished) {
     run('docker', ['compose', 'pull', 'api', 'web', 'crawler'])
-    run('docker', [
-      'compose',
-      'up',
-      '-d',
-      '--no-build',
-      '--wait',
-      '--wait-timeout',
-      '180',
-    ])
-  } else {
-    run('docker', [
-      'compose',
-      'up',
-      '-d',
-      '--build',
-      '--wait',
-      '--wait-timeout',
-      '180',
-    ])
   }
+
+  run('docker', [
+    'compose',
+    'up',
+    '-d',
+    usePublished ? '--no-build' : '--build',
+    '--wait',
+    '--wait-timeout',
+    '180',
+  ])
 
   run('docker', ['compose', 'exec', '-T', 'api', 'alembic', 'upgrade', 'head'])
 
@@ -78,20 +77,10 @@ try {
 } catch (error) {
   exitCode = 1
   console.error(error instanceof Error ? error.message : String(error))
-  spawnSync('docker', ['compose', 'logs', '--no-color'], {
-    cwd: repoRoot,
-    env: composeEnv,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  })
+  run('docker', ['compose', 'logs', '--no-color'], { allowFailure: true })
 } finally {
   if (!keepUp) {
-    spawnSync('docker', ['compose', 'down', '-v'], {
-      cwd: repoRoot,
-      env: composeEnv,
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-    })
+    run('docker', ['compose', 'down', '-v'], { allowFailure: true })
   }
 }
 

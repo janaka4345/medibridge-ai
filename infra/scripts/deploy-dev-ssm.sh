@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${AWS_REGION:?AWS_REGION is required}"
+: "${EC2_INSTANCE_ID:?EC2_INSTANCE_ID is required}"
+: "${API_IMAGE:?API_IMAGE digest reference is required}"
+: "${WEB_IMAGE:?WEB_IMAGE digest reference is required}"
+: "${CRAWLER_IMAGE:?CRAWLER_IMAGE digest reference is required}"
+DEV_DOMAIN="${DEV_DOMAIN:-dev.medibridge-ai.orynlabs.site}"
+
+# Base64-encode deployment manifests from the exact checked-out commit so EC2
+# always matches the commit being deployed with zero manual file drift.
+COMPOSE_YML_B64="$(base64 -w0 compose.yml)"
+COMPOSE_PUBLISHED_B64="$(base64 -w0 compose.published.yaml)"
+COMPOSE_DEV_B64="$(base64 -w0 compose.dev.yaml)"
+CADDYFILE_B64="$(base64 -w0 infra/docker/caddy/Caddyfile)"
+
+REMOTE_SCRIPT="$(cat <<EOF
+set -euo pipefail
+
+mkdir -p /opt/medibridge/infra/docker/caddy
+mkdir -p /run/medibridge
+chmod 700 /run/medibridge
+
+printf '%s' '${COMPOSE_YML_B64}' | base64 -d > /opt/medibridge/compose.yml
+printf '%s' '${COMPOSE_PUBLISHED_B64}' | base64 -d > /opt/medibridge/compose.published.yaml
+printf '%s' '${COMPOSE_DEV_B64}' | base64 -d > /opt/medibridge/compose.dev.yaml
+printf '%s' '${CADDYFILE_B64}' | base64 -d > /opt/medibridge/infra/docker/caddy/Caddyfile
+
+# Materialize /medibridge/dev/* SSM SecureString parameters into tmpfs (/run/medibridge/dev.env)
+aws ssm get-parameters-by-path \
+  --region '${AWS_REGION}' \
+  --path '/medibridge/dev' \
+  --with-decryption \
+  --recursive \
+  --output json | python3 -c '
+import json, os, sys
+data = json.load(sys.stdin)
+params = sorted(data.get("Parameters", []), key=lambda p: p["Name"])
+tmp_path = "/run/medibridge/dev.env.tmp"
+final_path = "/run/medibridge/dev.env"
+fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    for param in params:
+        key = param["Name"].rsplit("/", 1)[-1]
+        val = str(param["Value"]).replace("\r", "").replace("\n", "")
+        fh.write(f"{key}={val}\n")
+os.replace(tmp_path, final_path)
+'
+
+cd /opt/medibridge
+export COMPOSE_FILE="compose.yml:compose.published.yaml:compose.dev.yaml"
+export API_IMAGE='${API_IMAGE}'
+export WEB_IMAGE='${WEB_IMAGE}'
+export CRAWLER_IMAGE='${CRAWLER_IMAGE}'
+export DEV_DOMAIN='${DEV_DOMAIN}'
+export MEDIBRIDGE_DEV_ENV_FILE="/run/medibridge/dev.env"
+
+docker compose pull api web crawler edge redis
+
+# Pre-swap database migration against RDS using the exact target API digest
+docker compose run --rm --no-deps api alembic upgrade head
+
+# Swap services cleanly with readiness wait
+docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180
+
+# Reclaim space from replaced images on the 30 GB EBS volume
+docker image prune -f >/dev/null 2>&1 || true
+
+docker compose ps
+EOF
+)"
+
+PARAMETERS_JSON="$(python3 -c '
+import json, sys
+print(json.dumps({"commands": [sys.stdin.read()]}))
+' <<< "${REMOTE_SCRIPT}")"
+
+COMMAND_ID="$(aws ssm send-command \
+  --region "${AWS_REGION}" \
+  --instance-ids "${EC2_INSTANCE_ID}" \
+  --document-name "AWS-RunShellScript" \
+  --comment "MediBridge AI dev deploy" \
+  --timeout-seconds 600 \
+  --parameters "${PARAMETERS_JSON}" \
+  --query "Command.CommandId" \
+  --output text)"
+
+echo "SSM Command ID: ${COMMAND_ID}"
+
+STATUS="Pending"
+for _ in $(seq 1 90); do
+  sleep 5
+  STATUS="$(aws ssm get-command-invocation \
+    --region "${AWS_REGION}" \
+    --command-id "${COMMAND_ID}" \
+    --instance-id "${EC2_INSTANCE_ID}" \
+    --query "Status" \
+    --output text 2>/dev/null || echo "Pending")"
+
+  case "${STATUS}" in
+    Pending|InProgress|Delayed)
+      echo "SSM status: ${STATUS}..."
+      ;;
+    Success|Failed|TimedOut|Cancelled|Cancelling)
+      break
+      ;;
+    *)
+      echo "SSM status: ${STATUS}..."
+      ;;
+  esac
+done
+
+echo "=== SSM Standard Output ==="
+aws ssm get-command-invocation \
+  --region "${AWS_REGION}" \
+  --command-id "${COMMAND_ID}" \
+  --instance-id "${EC2_INSTANCE_ID}" \
+  --query "StandardOutputContent" \
+  --output text || true
+
+echo "=== SSM Standard Error ==="
+aws ssm get-command-invocation \
+  --region "${AWS_REGION}" \
+  --command-id "${COMMAND_ID}" \
+  --instance-id "${EC2_INSTANCE_ID}" \
+  --query "StandardErrorContent" \
+  --output text || true
+
+if [ "${STATUS}" != "Success" ]; then
+  echo "SSM deploy command failed with status: ${STATUS}" >&2
+  exit 1
+fi

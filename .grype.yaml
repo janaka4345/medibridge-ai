@@ -1,0 +1,14 @@
+# Grype vulnerability gate exception registry for MediBridge AI.
+# CI fails on fixable CRITICAL CVEs (severity-cutoff: critical, only-fixed: true).
+#
+# To add a temporary exception, match as narrowly as possible (CVE + package)
+# and include owner, rationale, and review expiry tracked in an issue:
+#
+# ignore:
+#   - vulnerability: CVE-YYYY-NNNNN
+#     package:
+#       name: example-pkg
+#     # owner: @janaka4345
+#     # reason: Not reachable in MediBridge AI (explain why)
+#     # review-by: YYYY-MM-DD (issue #NN)
+ignore: []

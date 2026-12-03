@@ -81,5 +81,4 @@ mobile/ios/
 *.log
 .scratch/
 reference-only-docs/
-
-database/servers.json.template
+.tanstack/

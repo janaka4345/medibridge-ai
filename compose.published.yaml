@@ -1,0 +1,12 @@
+services:
+  api:
+    image: ${API_IMAGE:?API_IMAGE digest reference (image@sha256:...) is required}
+    pull_policy: always
+
+  web:
+    image: ${WEB_IMAGE:?WEB_IMAGE digest reference (image@sha256:...) is required}
+    pull_policy: always
+
+  crawler:
+    image: ${CRAWLER_IMAGE:?CRAWLER_IMAGE digest reference (image@sha256:...) is required}
+    pull_policy: always

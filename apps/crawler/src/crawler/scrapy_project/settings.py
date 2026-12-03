@@ -1,0 +1,13 @@
+BOT_NAME = "medibridge_crawler"
+
+SPIDER_MODULES = ["crawler.scrapy_project.spiders"]
+NEWSPIDER_MODULE = "crawler.scrapy_project.spiders"
+
+ROBOTSTXT_OBEY = True
+CONCURRENT_REQUESTS = 4
+DOWNLOAD_DELAY = 1.0
+AUTOTHROTTLE_ENABLED = True
+TELNETCONSOLE_ENABLED = False
+
+REQUEST_FINGERPRINTER_IMPLEMENTATION = "2.7"
+FEED_EXPORT_ENCODING = "utf-8"

@@ -1,0 +1,173 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "medibridge-api"
+version = "0.1.0"
+description = "MediBridge AI FastAPI modular monolith backend"
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.18.0",
+    "fastapi[standard]>=0.115.0",
+    "psycopg[binary,pool]>=3.2.0",
+    "pydantic-settings>=2.8.0",
+    "redis>=5.2.0",
+    "sqlalchemy[asyncio]>=2.0.38",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "import-linter>=2.3.0",
+    "pyright>=1.1.390",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.9.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/app"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pyright]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+include = ["src", "tests"]
+extraPaths = ["src"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = [
+    "unit: fast tests with zero external service dependencies",
+    "integration: tests requiring containerized Postgres + PostGIS + Redis",
+    "eval: deterministic discovery evaluation harness assertions",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "identity internals are private to other modules"
+type = "forbidden"
+source_modules = [
+    "app.modules.safety",
+    "app.modules.catalog",
+    "app.modules.ingestion",
+    "app.modules.discovery",
+]
+forbidden_modules = [
+    "app.modules.identity.domain",
+    "app.modules.identity.application",
+    "app.modules.identity.infrastructure",
+    "app.modules.identity.presentation",
+]
+
+[[tool.importlinter.contracts]]
+name = "safety internals are private to other modules"
+type = "forbidden"
+source_modules = [
+    "app.modules.identity",
+    "app.modules.catalog",
+    "app.modules.ingestion",
+    "app.modules.discovery",
+]
+forbidden_modules = [
+    "app.modules.safety.domain",
+    "app.modules.safety.application",
+    "app.modules.safety.infrastructure",
+    "app.modules.safety.presentation",
+]
+
+[[tool.importlinter.contracts]]
+name = "catalog internals are private to other modules"
+type = "forbidden"
+source_modules = [
+    "app.modules.identity",
+    "app.modules.safety",
+    "app.modules.ingestion",
+    "app.modules.discovery",
+]
+forbidden_modules = [
+    "app.modules.catalog.domain",
+    "app.modules.catalog.application",
+    "app.modules.catalog.infrastructure",
+    "app.modules.catalog.presentation",
+]
+
+[[tool.importlinter.contracts]]
+name = "ingestion internals are private to other modules"
+type = "forbidden"
+source_modules = [
+    "app.modules.identity",
+    "app.modules.safety",
+    "app.modules.catalog",
+    "app.modules.discovery",
+]
+forbidden_modules = [
+    "app.modules.ingestion.domain",
+    "app.modules.ingestion.application",
+    "app.modules.ingestion.infrastructure",
+    "app.modules.ingestion.presentation",
+]
+
+[[tool.importlinter.contracts]]
+name = "discovery internals are private to other modules"
+type = "forbidden"
+source_modules = [
+    "app.modules.identity",
+    "app.modules.safety",
+    "app.modules.catalog",
+    "app.modules.ingestion",
+]
+forbidden_modules = [
+    "app.modules.discovery.domain",
+    "app.modules.discovery.application",
+    "app.modules.discovery.infrastructure",
+    "app.modules.discovery.presentation",
+]
+
+[[tool.importlinter.contracts]]
+name = "domain layer has no framework or outer-layer dependencies"
+type = "forbidden"
+source_modules = [
+    "app.modules.identity.domain",
+    "app.modules.safety.domain",
+    "app.modules.catalog.domain",
+    "app.modules.ingestion.domain",
+    "app.modules.discovery.domain",
+]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "redis",
+    "app.modules.identity.application",
+    "app.modules.identity.infrastructure",
+    "app.modules.identity.presentation",
+    "app.modules.safety.application",
+    "app.modules.safety.infrastructure",
+    "app.modules.safety.presentation",
+    "app.modules.catalog.application",
+    "app.modules.catalog.infrastructure",
+    "app.modules.catalog.presentation",
+    "app.modules.ingestion.application",
+    "app.modules.ingestion.infrastructure",
+    "app.modules.ingestion.presentation",
+    "app.modules.discovery.application",
+    "app.modules.discovery.infrastructure",
+    "app.modules.discovery.presentation",
+]

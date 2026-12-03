@@ -1,0 +1,53 @@
+services:
+  postgres:
+    profiles: ["local-only"]
+
+  redis:
+    ports: !reset []
+    mem_limit: 96m
+
+  api:
+    env_file:
+      - path: ${MEDIBRIDGE_DEV_ENV_FILE:-/run/medibridge/dev.env}
+        required: true
+    ports: !reset []
+    depends_on: !override
+      redis:
+        condition: service_healthy
+    mem_limit: 320m
+
+  web:
+    ports: !reset []
+    mem_limit: 64m
+
+  crawler:
+    env_file:
+      - path: ${MEDIBRIDGE_DEV_ENV_FILE:-/run/medibridge/dev.env}
+        required: true
+    depends_on: !override
+      redis:
+        condition: service_healthy
+    mem_limit: 256m
+
+  edge:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DEV_DOMAIN: ${DEV_DOMAIN:-dev.medibridge-ai.orynlabs.site}
+    volumes:
+      - ./infra/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      web:
+        condition: service_healthy
+    mem_limit: 96m
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

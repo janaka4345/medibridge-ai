@@ -1,0 +1,630 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      api_image:
+        description: "Immutable api image digest reference (ghcr.io/.../api@sha256:...)"
+        required: true
+        type: string
+      web_image:
+        description: "Immutable web image digest reference (ghcr.io/.../web@sha256:...)"
+        required: true
+        type: string
+      crawler_image:
+        description: "Immutable crawler image digest reference (ghcr.io/.../crawler@sha256:...)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: backend
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python 3.11
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          version: "0.6.14"
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install API dependencies
+        working-directory: apps/api
+        run: uv sync --locked
+
+      - name: Lint, format, typecheck, and architecture boundaries (API)
+        working-directory: apps/api
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pyright
+          uv run lint-imports
+
+      - name: Run API unit tests
+        working-directory: apps/api
+        run: uv run pytest -m unit
+
+      - name: Install crawler dependencies
+        working-directory: apps/crawler
+        run: uv sync --locked
+
+      - name: Lint, format, typecheck, and contract tests (crawler)
+        working-directory: apps/crawler
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pyright
+          uv run pytest
+
+      - name: Start Postgres (PostGIS + pgvector) and Redis for integration tests
+        run: docker compose up -d --wait --wait-timeout 120 postgres redis
+
+      - name: Run API integration tests
+        working-directory: apps/api
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+psycopg://app_user:app_password@127.0.0.1:5432/medibridge
+          REDIS_URL: redis://127.0.0.1:6379/0
+        run: uv run pytest -m integration
+
+      - name: Run API eval tests
+        working-directory: apps/api
+        env:
+          APP_ENV: test
+        run: |
+          set +e
+          uv run pytest -m eval
+          status=$?
+          set -e
+          if [ "$status" -eq 5 ]; then
+            echo "No eval tests collected yet; continuing."
+            exit 0
+          fi
+          exit "$status"
+
+      - name: Stop Compose test dependencies
+        if: always()
+        run: docker compose down -v
+
+  frontend:
+    name: frontend
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm --dir apps/web install --frozen-lockfile
+
+      - name: Lint, format check, typecheck, test, and build frontend
+        run: |
+          pnpm --dir apps/web run lint
+          pnpm --dir apps/web run check
+          pnpm --dir apps/web run typecheck
+          pnpm --dir apps/web run test
+          pnpm --dir apps/web run build
+
+  publish:
+    name: publish
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api_name: ${{ steps.prefix.outputs.value }}/api
+      api_digest: ${{ steps.build_api.outputs.digest }}
+      api_image: ${{ steps.prefix.outputs.value }}/api@${{ steps.build_api.outputs.digest }}
+      web_name: ${{ steps.prefix.outputs.value }}/web
+      web_digest: ${{ steps.build_web.outputs.digest }}
+      web_image: ${{ steps.prefix.outputs.value }}/web@${{ steps.build_web.outputs.digest }}
+      crawler_name: ${{ steps.prefix.outputs.value }}/crawler
+      crawler_digest: ${{ steps.build_crawler.outputs.digest }}
+      crawler_image: ${{ steps.prefix.outputs.value }}/crawler@${{ steps.build_crawler.outputs.digest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Compute lowercase GHCR image prefix
+        id: prefix
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: echo "value=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for api
+        id: meta_api
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository }}/api
+          tags: |
+            type=sha,format=long
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Build and push api image
+        id: build_api
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./apps/api
+          file: ./apps/api/Dockerfile
+          push: true
+          tags: ${{ steps.meta_api.outputs.tags }}
+          labels: ${{ steps.meta_api.outputs.labels }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Extract metadata for web
+        id: meta_web
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository }}/web
+          tags: |
+            type=sha,format=long
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Build and push web image
+        id: build_web
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./apps/web
+          file: ./apps/web/Dockerfile
+          push: true
+          tags: ${{ steps.meta_web.outputs.tags }}
+          labels: ${{ steps.meta_web.outputs.labels }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+      - name: Extract metadata for crawler
+        id: meta_crawler
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository }}/crawler
+          tags: |
+            type=sha,format=long
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Build and push crawler image
+        id: build_crawler
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./apps/crawler
+          file: ./apps/crawler/Dockerfile
+          push: true
+          tags: ${{ steps.meta_crawler.outputs.tags }}
+          labels: ${{ steps.meta_crawler.outputs.labels }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=crawler
+          cache-to: type=gha,mode=max,scope=crawler
+
+      - name: Write published image digests to job summary
+        env:
+          API_IMAGE: ${{ steps.prefix.outputs.value }}/api@${{ steps.build_api.outputs.digest }}
+          WEB_IMAGE: ${{ steps.prefix.outputs.value }}/web@${{ steps.build_web.outputs.digest }}
+          CRAWLER_IMAGE: ${{ steps.prefix.outputs.value }}/crawler@${{ steps.build_crawler.outputs.digest }}
+        run: |
+          {
+            echo "### Published Immutable Images"
+            echo ""
+            echo "| Service | Immutable Digest Reference |"
+            echo "| --- | --- |"
+            echo "| \`api\` | \`${API_IMAGE}\` |"
+            echo "| \`web\` | \`${WEB_IMAGE}\` |"
+            echo "| \`crawler\` | \`${CRAWLER_IMAGE}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  e2e:
+    name: e2e
+    needs: [backend, frontend, publish]
+    if: >-
+      !cancelled() &&
+      needs.backend.result == 'success' &&
+      needs.frontend.result == 'success' &&
+      (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR (published digest mode)
+        if: needs.publish.result == 'success'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Boot Compose stack from published digests (main)
+        if: needs.publish.result == 'success'
+        env:
+          APP_ENV: test
+          COMPOSE_FILE: compose.yml:compose.published.yaml
+          API_IMAGE: ${{ needs.publish.outputs.api_image }}
+          WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
+          CRAWLER_IMAGE: ${{ needs.publish.outputs.crawler_image }}
+        run: |
+          docker compose pull api web crawler
+          docker compose up -d --no-build --wait --wait-timeout 180
+
+      - name: Boot Compose stack from local build (PR)
+        if: needs.publish.result == 'skipped'
+        env:
+          APP_ENV: test
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      - name: Scan locally built api image with Grype (PR)
+        if: needs.publish.result == 'skipped'
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          image: medibridge-api:latest
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+
+      - name: Scan locally built web image with Grype (PR)
+        if: needs.publish.result == 'skipped'
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          image: medibridge-web:latest
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+
+      - name: Scan locally built crawler image with Grype (PR)
+        if: needs.publish.result == 'skipped'
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          image: medibridge-crawler:latest
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+
+      - name: Run database migrations inside Compose stack
+        run: docker compose exec -T api alembic upgrade head
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      - name: Install Playwright E2E dependencies and Chromium
+        run: |
+          pnpm --dir e2e install --frozen-lockfile
+          pnpm --dir e2e run typecheck
+          pnpm --dir e2e exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite
+        env:
+          E2E_BASE_URL: http://localhost:3000
+        run: pnpm --dir e2e test
+
+      - name: Print Compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report-e2e
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Tear down Compose stack
+        if: always()
+        run: docker compose down -v
+
+  attest:
+    name: attest
+    needs: [publish]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            image: ${{ needs.publish.outputs.api_name }}
+            digest: ${{ needs.publish.outputs.api_digest }}
+          - name: web
+            image: ${{ needs.publish.outputs.web_name }}
+            digest: ${{ needs.publish.outputs.web_digest }}
+          - name: crawler
+            image: ${{ needs.publish.outputs.crawler_name }}
+            digest: ${{ needs.publish.outputs.crawler_digest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate SPDX SBOM from published digest
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: ${{ matrix.image }}@${{ matrix.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+
+      - name: Attest build provenance (Sigstore)
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ matrix.digest }}
+          push-to-registry: true
+
+      - name: Attest SPDX SBOM (Sigstore)
+        uses: actions/attest-sbom@bd218ad0dbcb3e146bd073d1d9c6d78e08aa8a0b # v2
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ matrix.digest }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+
+      - name: Scan SBOM with Grype (fail on fixable CRITICAL)
+        id: scan
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          sbom: sbom.spdx.json
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: sarif
+
+      - name: Upload Grype SARIF to GitHub Code Scanning
+        if: ${{ !cancelled() && steps.scan.outputs.sarif != '' }}
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
+          category: grype-${{ matrix.name }}
+
+  deploy-dev:
+    name: deploy-dev
+    needs: [publish, e2e, attest]
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      (
+        (github.event_name == 'push' &&
+          needs.publish.result == 'success' &&
+          needs.e2e.result == 'success' &&
+          needs.attest.result == 'success') ||
+        github.event_name == 'workflow_dispatch'
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: dev
+      url: ${{ vars.DEV_BASE_URL }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve target image digests
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUB_API_IMAGE: ${{ needs.publish.outputs.api_image }}
+          PUB_WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
+          PUB_CRAWLER_IMAGE: ${{ needs.publish.outputs.crawler_image }}
+          INPUT_API_IMAGE: ${{ inputs.api_image }}
+          INPUT_WEB_IMAGE: ${{ inputs.web_image }}
+          INPUT_CRAWLER_IMAGE: ${{ inputs.crawler_image }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            API_REF="$INPUT_API_IMAGE"
+            WEB_REF="$INPUT_WEB_IMAGE"
+            CRAWLER_REF="$INPUT_CRAWLER_IMAGE"
+          else
+            API_REF="$PUB_API_IMAGE"
+            WEB_REF="$PUB_WEB_IMAGE"
+            CRAWLER_REF="$PUB_CRAWLER_IMAGE"
+          fi
+          for ref in "$API_REF" "$WEB_REF" "$CRAWLER_REF"; do
+            if [[ "$ref" != *"@sha256:"* ]]; then
+              echo "Expected immutable @sha256: digest reference, got: ${ref}" >&2
+              exit 1
+            fi
+          done
+          {
+            echo "api_image=${API_REF}"
+            echo "web_image=${WEB_REF}"
+            echo "crawler_image=${CRAWLER_REF}"
+            echo "api_name=${API_REF%%@*}"
+            echo "web_name=${WEB_REF%%@*}"
+            echo "crawler_name=${CRAWLER_REF%%@*}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify Sigstore build provenance attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          API_IMAGE: ${{ steps.target.outputs.api_image }}
+          WEB_IMAGE: ${{ steps.target.outputs.web_image }}
+          CRAWLER_IMAGE: ${{ steps.target.outputs.crawler_image }}
+        run: |
+          for ref in "$API_IMAGE" "$WEB_IMAGE" "$CRAWLER_IMAGE"; do
+            echo "Verifying attestation for ${ref}"
+            gh attestation verify "oci://${ref}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/ci.yml" \
+              --source-ref "refs/heads/main"
+          done
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy verified digests to AWS dev EC2 via SSM Run Command
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          API_IMAGE: ${{ steps.target.outputs.api_image }}
+          WEB_IMAGE: ${{ steps.target.outputs.web_image }}
+          CRAWLER_IMAGE: ${{ steps.target.outputs.crawler_image }}
+          DEV_BASE_URL: ${{ vars.DEV_BASE_URL }}
+        run: bash infra/scripts/deploy-dev-ssm.sh
+
+      - name: Wait for live dev HTTPS endpoint readiness
+        env:
+          DEV_BASE_URL: ${{ vars.DEV_BASE_URL }}
+        run: |
+          for i in $(seq 1 24); do
+            if curl -fsS "${DEV_BASE_URL}/api/config" >/dev/null 2>&1; then
+              echo "Live dev endpoint is ready."
+              exit 0
+            fi
+            echo "Waiting for ${DEV_BASE_URL}/api/config (attempt ${i}/24)..."
+            sleep 5
+          done
+          echo "Timed out waiting for ${DEV_BASE_URL}/api/config" >&2
+          exit 1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      - name: Install Playwright E2E dependencies and Chromium
+        run: |
+          pnpm --dir e2e install --frozen-lockfile
+          pnpm --dir e2e exec playwright install --with-deps chromium
+
+      - name: Run post-deploy Playwright @smoke against live dev
+        env:
+          E2E_BASE_URL: ${{ vars.DEV_BASE_URL }}
+        run: pnpm --dir e2e run test:smoke
+
+      - name: Upload post-deploy smoke report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report-dev-smoke
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update deployed-dev tag on verified digests
+        env:
+          API_NAME: ${{ steps.target.outputs.api_name }}
+          API_IMAGE: ${{ steps.target.outputs.api_image }}
+          WEB_NAME: ${{ steps.target.outputs.web_name }}
+          WEB_IMAGE: ${{ steps.target.outputs.web_image }}
+          CRAWLER_NAME: ${{ steps.target.outputs.crawler_name }}
+          CRAWLER_IMAGE: ${{ steps.target.outputs.crawler_image }}
+        run: |
+          docker buildx imagetools create -t "${API_NAME}:deployed-dev" "${API_IMAGE}"
+          docker buildx imagetools create -t "${WEB_NAME}:deployed-dev" "${WEB_IMAGE}"
+          docker buildx imagetools create -t "${CRAWLER_NAME}:deployed-dev" "${CRAWLER_IMAGE}"

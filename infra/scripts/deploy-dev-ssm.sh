@@ -21,7 +21,7 @@ COMPOSE_DEV_B64="$(base64 -w0 compose.dev.yaml)"
 CADDYFILE_B64="$(base64 -w0 infra/docker/caddy/Caddyfile)"
 
 REMOTE_SCRIPT="$(cat <<EOF
-set -euo pipefail
+set -eu
 
 mkdir -p /opt/medibridge/infra/docker/caddy
 mkdir -p /run/medibridge

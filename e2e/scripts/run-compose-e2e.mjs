@@ -52,6 +52,7 @@ let exitCode = 0
 
 try {
   if (usePublished) {
+    run('docker', ['compose', 'build', 'postgres'])
     run('docker', ['compose', 'pull', 'api', 'web', 'crawler'])
   }
 

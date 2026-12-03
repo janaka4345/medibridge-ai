@@ -7,6 +7,8 @@ services:
     mem_limit: 96m
 
   api:
+    environment: !override
+      REDIS_URL: redis://redis:6379/0
     env_file:
       - path: ${MEDIBRIDGE_DEV_ENV_FILE:-/run/medibridge/dev.env}
         required: true
@@ -21,6 +23,8 @@ services:
     mem_limit: 64m
 
   crawler:
+    environment: !override
+      REDIS_URL: redis://redis:6379/0
     env_file:
       - path: ${MEDIBRIDGE_DEV_ENV_FILE:-/run/medibridge/dev.env}
         required: true

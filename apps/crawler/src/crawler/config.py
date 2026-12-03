@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -10,7 +11,7 @@ class CrawlerSettings(BaseSettings):
         extra="ignore",
     )
 
-    app_env: str = "local"
+    app_env: Literal["local", "test", "dev", "staging", "production"] = "local"
     redis_url: str = "redis://localhost:6379/0"
     crawler_database_url: str = (
         "postgresql+psycopg://crawler_writer:crawler_password@localhost:5432/medibridge"

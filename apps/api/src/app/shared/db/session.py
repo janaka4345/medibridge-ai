@@ -15,7 +15,7 @@ from app.shared.config import get_settings
 def get_async_engine() -> AsyncEngine:
     settings = get_settings()
     return create_async_engine(
-        settings.async_database_url,
+        settings.sqlalchemy_database_url,
         pool_pre_ping=True,
         connect_args={"connect_timeout": 5},
         pool_timeout=5,

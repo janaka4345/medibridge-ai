@@ -171,3 +171,45 @@ forbidden_modules = [
     "app.modules.discovery.infrastructure",
     "app.modules.discovery.presentation",
 ]
+
+[[tool.importlinter.contracts]]
+name = "application layer does not import infrastructure, presentation, or fastapi"
+type = "forbidden"
+source_modules = [
+    "app.modules.identity.application",
+    "app.modules.safety.application",
+    "app.modules.catalog.application",
+    "app.modules.ingestion.application",
+    "app.modules.discovery.application",
+]
+forbidden_modules = [
+    "fastapi",
+    "app.modules.identity.infrastructure",
+    "app.modules.identity.presentation",
+    "app.modules.safety.infrastructure",
+    "app.modules.safety.presentation",
+    "app.modules.catalog.infrastructure",
+    "app.modules.catalog.presentation",
+    "app.modules.ingestion.infrastructure",
+    "app.modules.ingestion.presentation",
+    "app.modules.discovery.infrastructure",
+    "app.modules.discovery.presentation",
+]
+
+[[tool.importlinter.contracts]]
+name = "infrastructure layer does not import presentation"
+type = "forbidden"
+source_modules = [
+    "app.modules.identity.infrastructure",
+    "app.modules.safety.infrastructure",
+    "app.modules.catalog.infrastructure",
+    "app.modules.ingestion.infrastructure",
+    "app.modules.discovery.infrastructure",
+]
+forbidden_modules = [
+    "app.modules.identity.presentation",
+    "app.modules.safety.presentation",
+    "app.modules.catalog.presentation",
+    "app.modules.ingestion.presentation",
+    "app.modules.discovery.presentation",
+]

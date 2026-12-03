@@ -7,6 +7,17 @@ from app.shared.db.session import get_async_engine
 
 
 @pytest.mark.integration
+async def test_healthz_returns_ok_in_integration_environment() -> None:
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.integration
 async def test_readyz_connects_to_real_postgres_and_redis() -> None:
     app = create_app()
     transport = ASGITransport(app=app)

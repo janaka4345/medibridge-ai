@@ -8,11 +8,11 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 
 import type { QueryClient } from '@tanstack/react-query'
 
-interface MyRouterContext {
+interface RouterContext {
   queryClient: QueryClient
 }
 
-export const Route = createRootRouteWithContext<MyRouterContext>()({
+export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootComponent,
 })
 

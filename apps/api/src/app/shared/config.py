@@ -30,21 +30,13 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
-    def async_database_url(self) -> str:
+    def sqlalchemy_database_url(self) -> str:
         url = self.database_url
         if url.startswith("postgresql+psycopg://"):
             return url
         if url.startswith("postgresql://"):
             return url.replace("postgresql://", "postgresql+psycopg://", 1)
         return url
-
-    @property
-    def sync_database_url(self) -> str:
-        return self.async_database_url
-
-    @property
-    def is_production(self) -> bool:
-        return self.app_env == "production"
 
 
 @lru_cache

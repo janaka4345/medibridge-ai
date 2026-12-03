@@ -15,6 +15,13 @@ export const Route = createFileRoute('/')({
   component: HomePage,
 })
 
+function featureStatusLabel(isLoading: boolean, enabled?: boolean): string {
+  if (isLoading) {
+    return 'Checking...'
+  }
+  return enabled ? 'Available' : 'Unavailable'
+}
+
 export function HomePage() {
   const { data: config, isLoading, isError } = useRuntimeConfig()
 
@@ -61,11 +68,7 @@ export function HomePage() {
                 Guided Specialist Discovery
               </CardTitle>
               <Badge variant="secondary">
-                {isLoading
-                  ? 'Checking...'
-                  : config?.features.discovery
-                    ? 'Available'
-                    : 'Unavailable'}
+                {featureStatusLabel(isLoading, config?.features.discovery)}
               </Badge>
             </div>
             <CardDescription>
@@ -74,7 +77,7 @@ export function HomePage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Every recommendation is checked against Sri Lanka clinical safety
+            Every suggestion is checked against Sri Lanka clinical safety
             guidance before showing specialists.
           </CardContent>
         </Card>
@@ -87,11 +90,10 @@ export function HomePage() {
                 Doctor &amp; Hospital Directory
               </CardTitle>
               <Badge variant="secondary">
-                {isLoading
-                  ? 'Checking...'
-                  : config?.features.manualDirectory
-                    ? 'Available'
-                    : 'Unavailable'}
+                {featureStatusLabel(
+                  isLoading,
+                  config?.features.manualDirectory,
+                )}
               </Badge>
             </div>
             <CardDescription>

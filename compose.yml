@@ -113,7 +113,7 @@ services:
 
   flower:
     profiles: ["dev-tools"]
-    image: mher/flower:2.0@sha256:51c3c3db5be343e6335e3dbca5348708932bbcca992df6a39f1dad91e3b340df
+    image: mher/flower:2.2@sha256:1424cf19a9183b505123411b3ecccf74c0a625d15b216f568f4d111b2817c349
     environment:
       CELERY_BROKER_URL: ${REDIS_URL:-redis://redis:6379/0}
       FLOWER_PORT: "5555"

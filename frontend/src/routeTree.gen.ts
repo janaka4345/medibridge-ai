@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ChatRouteImport } from './routes/chat'
+import { Route as PrototypeAdminReviewRouteImport } from './routes/prototype.admin-review'
+import { Route as PrototypeDiscoveryRouteImport } from './routes/prototype.discovery'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +24,54 @@ const ChatRoute = ChatRouteImport.update({
   path: '/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrototypeAdminReviewRoute = PrototypeAdminReviewRouteImport.update({
+  id: '/prototype/admin-review',
+  path: '/prototype/admin-review',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrototypeDiscoveryRoute = PrototypeDiscoveryRouteImport.update({
+  id: '/prototype/discovery',
+  path: '/prototype/discovery',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/chat': typeof ChatRoute
+  '/prototype/admin-review': typeof PrototypeAdminReviewRoute
+  '/prototype/discovery': typeof PrototypeDiscoveryRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/chat': typeof ChatRoute
+  '/prototype/admin-review': typeof PrototypeAdminReviewRoute
+  '/prototype/discovery': typeof PrototypeDiscoveryRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/chat': typeof ChatRoute
+  '/prototype/admin-review': typeof PrototypeAdminReviewRoute
+  '/prototype/discovery': typeof PrototypeDiscoveryRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/chat'
+  fullPaths: '/' | '/chat' | '/prototype/admin-review' | '/prototype/discovery'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/chat'
-  id: '__root__' | '/' | '/chat'
+  to: '/' | '/chat' | '/prototype/admin-review' | '/prototype/discovery'
+  id:
+    | '__root__'
+    | '/'
+    | '/chat'
+    | '/prototype/admin-review'
+    | '/prototype/discovery'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ChatRoute: typeof ChatRoute
+  PrototypeAdminReviewRoute: typeof PrototypeAdminReviewRoute
+  PrototypeDiscoveryRoute: typeof PrototypeDiscoveryRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +90,28 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/prototype/admin-review': {
+      id: '/prototype/admin-review'
+      path: '/prototype/admin-review'
+      fullPath: '/prototype/admin-review'
+      preLoaderRoute: typeof PrototypeAdminReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/prototype/discovery': {
+      id: '/prototype/discovery'
+      path: '/prototype/discovery'
+      fullPath: '/prototype/discovery'
+      preLoaderRoute: typeof PrototypeDiscoveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ChatRoute: ChatRoute,
+  PrototypeAdminReviewRoute: PrototypeAdminReviewRoute,
+  PrototypeDiscoveryRoute: PrototypeDiscoveryRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

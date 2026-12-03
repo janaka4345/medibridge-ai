@@ -303,6 +303,7 @@ jobs:
           WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
           CRAWLER_IMAGE: ${{ needs.publish.outputs.crawler_image }}
         run: |
+          docker compose build postgres
           docker compose pull api web crawler
           docker compose up -d --no-build --wait --wait-timeout 180
 

@@ -62,7 +62,10 @@ test.describe('MediBridge AI @smoke', () => {
       expect(configResponse.status()).toBe(200)
       const config = (await configResponse.json()) as RuntimeConfigPayload
 
-      await page.goto('/', { waitUntil: 'networkidle' })
+      // Do not use 'networkidle': Clerk's bot-protection script
+      // (*.client.protect.clerk.com/probe) keeps connections open, so the
+      // network never goes idle. Web-first assertions below auto-wait instead.
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
 
       await expect(
         page.getByRole('heading', { name: 'MediBridge AI', level: 1 }),

@@ -17,6 +17,7 @@ const webPort = process.env.WEB_PORT ?? '3000'
 const composeEnv = {
   ...process.env,
   APP_ENV: 'test',
+  AUTH_MODE: 'test',
   WEB_PORT: webPort,
   ...(usePublished
     ? { COMPOSE_FILE: 'compose.yml:compose.published.yaml' }

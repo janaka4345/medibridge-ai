@@ -6,7 +6,7 @@ test.describe('Consent Record gate and role-based auth', () => {
   test('guest bootstraps session, hits 428 before consent, accepts Consent Record, and stays unlocked across reload', async ({
     page,
   }) => {
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
 
     const gate = page.getByRole('region', { name: /before you begin/i })
     await expect(gate).toBeVisible()
@@ -44,7 +44,12 @@ test.describe('Consent Record gate and role-based auth', () => {
     expect(unlockedBody.kind).toBe('guest')
 
     // Reloading does not re-prompt the Consent Record gate
-    await page.reload({ waitUntil: 'networkidle' })
+    await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().endsWith('/api/me') && res.status() === 200,
+      ),
+      page.reload({ waitUntil: 'domcontentloaded' }),
+    ])
     await expect(gate).toBeHidden()
   })
 
@@ -60,7 +65,7 @@ test.describe('Consent Record gate and role-based auth', () => {
 
     try {
       const page = await context.newPage()
-      await page.goto('/', { waitUntil: 'networkidle' })
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
 
       await expect(page.getByTestId('user-role-badge')).toHaveText('Patient')
       await expect(
@@ -96,11 +101,11 @@ test.describe('Consent Record gate and role-based auth', () => {
       ).toBeVisible()
 
       // Unauthorized staff routes are blocked
-      await page.goto('/admin/catalog', { waitUntil: 'networkidle' })
+      await page.goto('/admin/catalog', { waitUntil: 'domcontentloaded' })
       await expect(page.getByText(/access restricted/i)).toBeVisible()
       await expect(page.getByText('Pending Updates Queue')).toHaveCount(0)
 
-      await page.goto('/clinical/review', { waitUntil: 'networkidle' })
+      await page.goto('/clinical/review', { waitUntil: 'domcontentloaded' })
       await expect(page.getByText(/access restricted/i)).toBeVisible()
       await expect(
         page.getByText('Clinical Guidance Review Queue'),
@@ -113,13 +118,13 @@ test.describe('Consent Record gate and role-based auth', () => {
   test('guest cannot access /admin/catalog, /clinical/review, or /history', async ({
     page,
   }) => {
-    await page.goto('/admin/catalog', { waitUntil: 'networkidle' })
+    await page.goto('/admin/catalog', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText(/access restricted/i)).toBeVisible()
 
-    await page.goto('/clinical/review', { waitUntil: 'networkidle' })
+    await page.goto('/clinical/review', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText(/access restricted/i)).toBeVisible()
 
-    await page.goto('/history', { waitUntil: 'networkidle' })
+    await page.goto('/history', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText(/sign in required/i)).toBeVisible()
   })
 })

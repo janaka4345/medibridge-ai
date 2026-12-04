@@ -30,6 +30,7 @@ from app.modules.identity.presentation.dependencies import (
     get_current_actor,
     get_guest_cookie_signer,
     get_identity_repository,
+    require_active_consent,
     require_patient_content_access,
     require_roles,
 )
@@ -44,6 +45,12 @@ class ConsentStatusResponse(BaseModel):
     acceptedVersion: str | None
     isAccepted: bool
     acceptedAt: datetime | None
+
+
+class ConsentVerifyResponse(BaseModel):
+    status: Literal["accepted"]
+    activeVersion: str
+    kind: Literal["user", "guest"]
 
 
 class MeResponse(BaseModel):
@@ -199,6 +206,18 @@ async def get_consent_status(
     latest = await repo.get_latest_consent(user_id=user_id, guest_session_id=guest_session_id)
     return _to_consent_status_response(
         evaluate_consent_status(settings.active_consent_version, latest)
+    )
+
+
+@router.get("/consent/verify", response_model=ConsentVerifyResponse)
+async def verify_active_consent(
+    actor: Annotated[ActorContext, Depends(require_active_consent)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ConsentVerifyResponse:
+    return ConsentVerifyResponse(
+        status="accepted",
+        activeVersion=settings.active_consent_version,
+        kind="user" if actor.user is not None else "guest",
     )
 
 

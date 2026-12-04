@@ -4,7 +4,9 @@ import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import TanStackQueryProvider from '../integrations/tanstack-query/root-provider'
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
+import { AppShell } from '@/components/app-shell'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { AuthProvider } from '@/features/auth/auth-provider'
 
 import type { QueryClient } from '@tanstack/react-query'
 
@@ -20,9 +22,11 @@ function RootComponent() {
   return (
     <TanStackQueryProvider>
       <TooltipProvider>
-        <div className="flex min-h-dvh flex-col bg-background text-foreground">
-          <Outlet />
-        </div>
+        <AuthProvider>
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        </AuthProvider>
       </TooltipProvider>
       {import.meta.env.DEV ? (
         <TanStackDevtools

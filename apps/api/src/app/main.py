@@ -1,11 +1,17 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.modules.identity.interface import (
+    identity_router,
+    run_guest_purge_loop,
+    validate_identity_startup_config,
+)
 from app.shared.config import get_settings
-from app.shared.db.session import get_async_engine
+from app.shared.db.session import get_async_engine, get_async_sessionmaker
 from app.shared.exceptions import register_exception_handlers
 from app.shared.health import router as health_router
 from app.shared.logging import configure_logging
@@ -16,18 +22,35 @@ from app.shared.runtime_config import router as runtime_config_router
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
-    yield
-    if get_async_engine.cache_info().currsize > 0:
-        await get_async_engine().dispose()
+    settings = get_settings()
+    purge_task: asyncio.Task[None] | None = None
+    if settings.app_env != "test" and settings.guest_purge_interval_seconds > 0:
+        purge_task = asyncio.create_task(
+            run_guest_purge_loop(
+                get_async_sessionmaker(),
+                settings.guest_purge_interval_seconds,
+            )
+        )
+    try:
+        yield
+    finally:
+        if purge_task is not None:
+            purge_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await purge_task
+        if get_async_engine.cache_info().currsize > 0:
+            await get_async_engine().dispose()
 
 
 def register_routes(app: FastAPI) -> None:
     app.include_router(health_router)
     app.include_router(runtime_config_router)
+    app.include_router(identity_router)
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    validate_identity_startup_config(settings)
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(

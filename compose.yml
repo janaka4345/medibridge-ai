@@ -48,7 +48,14 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://app_user:app_password@postgres:5432/medibridge}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      AUTH_MODE: ${AUTH_MODE:-clerk}
       CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+      CLERK_JWKS_URL: ${CLERK_JWKS_URL:-}
+      CLERK_ISSUER: ${CLERK_ISSUER:-}
+      CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:-}
+      CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET:-}
+      GUEST_COOKIE_SIGNING_KEY: ${GUEST_COOKIE_SIGNING_KEY:-local-dev-insecure-guest-signing-key-change-me}
+      ACTIVE_CONSENT_VERSION: ${ACTIVE_CONSENT_VERSION:-2026-12-01}
       DEV_ALLOW_DRAFT: ${DEV_ALLOW_DRAFT:-false}
     ports:
       - "${API_PORT:-8000}:8000"

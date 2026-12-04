@@ -131,8 +131,7 @@ function IdentitySessionProvider({
       return me.roles.includes(role) || me.role === role
     }
 
-    const isPlatformOperator =
-      me?.kind === 'user' && me.role === 'platform_operator'
+    const isPlatformOperator = hasRole('platform_operator')
     const canAccessPatientContent =
       isGuest || (isAuthenticated && !isPlatformOperator)
     const canAccessSavedHistory = isAuthenticated && !isPlatformOperator

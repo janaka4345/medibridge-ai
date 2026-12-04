@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteRouteImport } from './routes/admin/route'
+import { Route as ClinicalRouteRouteImport } from './routes/clinical/route'
 import { Route as DirectoryRouteImport } from './routes/directory'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as AdminCatalogRouteImport } from './routes/admin/catalog'
@@ -18,6 +20,16 @@ import { Route as ClinicalReviewRouteImport } from './routes/clinical/review'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRouteRoute = AdminRouteRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClinicalRouteRoute = ClinicalRouteRouteImport.update({
+  id: '/clinical',
+  path: '/clinical',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DirectoryRoute = DirectoryRouteImport.update({
@@ -31,18 +43,20 @@ const HistoryRoute = HistoryRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminCatalogRoute = AdminCatalogRouteImport.update({
-  id: '/admin/catalog',
-  path: '/admin/catalog',
-  getParentRoute: () => rootRouteImport,
+  id: '/catalog',
+  path: '/catalog',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const ClinicalReviewRoute = ClinicalReviewRouteImport.update({
-  id: '/clinical/review',
-  path: '/clinical/review',
-  getParentRoute: () => rootRouteImport,
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => ClinicalRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
+  '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
@@ -50,6 +64,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
+  '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
@@ -58,6 +74,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
+  '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
@@ -66,12 +84,27 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/directory' | '/history' | '/admin/catalog' | '/clinical/review'
+    | '/'
+    | '/admin'
+    | '/clinical'
+    | '/directory'
+    | '/history'
+    | '/admin/catalog'
+    | '/clinical/review'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/directory' | '/history' | '/admin/catalog' | '/clinical/review'
+  to:
+    | '/'
+    | '/admin'
+    | '/clinical'
+    | '/directory'
+    | '/history'
+    | '/admin/catalog'
+    | '/clinical/review'
   id:
     | '__root__'
     | '/'
+    | '/admin'
+    | '/clinical'
     | '/directory'
     | '/history'
     | '/admin/catalog'
@@ -80,10 +113,10 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRouteRoute: typeof AdminRouteRouteWithChildren
+  ClinicalRouteRoute: typeof ClinicalRouteRouteWithChildren
   DirectoryRoute: typeof DirectoryRoute
   HistoryRoute: typeof HistoryRoute
-  AdminCatalogRoute: typeof AdminCatalogRoute
-  ClinicalReviewRoute: typeof ClinicalReviewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -93,6 +126,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clinical': {
+      id: '/clinical'
+      path: '/clinical'
+      fullPath: '/clinical'
+      preLoaderRoute: typeof ClinicalRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/directory': {
@@ -111,27 +158,51 @@ declare module '@tanstack/react-router' {
     }
     '/admin/catalog': {
       id: '/admin/catalog'
-      path: '/admin/catalog'
+      path: '/catalog'
       fullPath: '/admin/catalog'
       preLoaderRoute: typeof AdminCatalogRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/clinical/review': {
       id: '/clinical/review'
-      path: '/clinical/review'
+      path: '/review'
       fullPath: '/clinical/review'
       preLoaderRoute: typeof ClinicalReviewRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ClinicalRouteRoute
     }
   }
 }
 
+interface AdminRouteRouteChildren {
+  AdminCatalogRoute: typeof AdminCatalogRoute
+}
+
+const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminCatalogRoute: AdminCatalogRoute,
+}
+
+const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
+  AdminRouteRouteChildren,
+)
+
+interface ClinicalRouteRouteChildren {
+  ClinicalReviewRoute: typeof ClinicalReviewRoute
+}
+
+const ClinicalRouteRouteChildren: ClinicalRouteRouteChildren = {
+  ClinicalReviewRoute: ClinicalReviewRoute,
+}
+
+const ClinicalRouteRouteWithChildren = ClinicalRouteRoute._addFileChildren(
+  ClinicalRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRouteRoute: AdminRouteRouteWithChildren,
+  ClinicalRouteRoute: ClinicalRouteRouteWithChildren,
   DirectoryRoute: DirectoryRoute,
   HistoryRoute: HistoryRoute,
-  AdminCatalogRoute: AdminCatalogRoute,
-  ClinicalReviewRoute: ClinicalReviewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

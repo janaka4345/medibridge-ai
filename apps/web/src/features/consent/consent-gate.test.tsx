@@ -123,8 +123,12 @@ describe('ConsentGate', () => {
     })
   })
 
-  it('re-opens the consent gate when any API call returns 428 Precondition Required', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  it('re-opens the consent gate and refreshes activeVersion when any API call returns 428 Precondition Required', async () => {
+    let activeVersion = '2026-12-01'
+    let acceptedVersion: string | null = '2026-12-01'
+    let postedBody: Record<string, unknown> | null = null
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString()
       if (url === '/api/config') {
         return new Response(
@@ -148,9 +152,9 @@ describe('ConsentGate', () => {
             guestExpiresAt: '2026-12-05T10:00:00Z',
             roles: [],
             consent: {
-              activeVersion: '2026-12-01',
-              acceptedVersion: '2026-12-01',
-              isAccepted: true,
+              activeVersion,
+              acceptedVersion,
+              isAccepted: acceptedVersion === activeVersion,
               acceptedAt: '2026-12-04T09:00:00Z',
             },
           }),
@@ -158,9 +162,23 @@ describe('ConsentGate', () => {
         )
       }
       if (url === '/api/consent/verify') {
+        activeVersion = '2027-01-01'
         return new Response(
           JSON.stringify({ detail: 'Active consent is required.' }),
           { status: 428, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/consent' && init?.method === 'POST') {
+        postedBody = JSON.parse(String(init.body)) as Record<string, unknown>
+        acceptedVersion = activeVersion
+        return new Response(
+          JSON.stringify({
+            activeVersion,
+            acceptedVersion,
+            isAccepted: true,
+            acceptedAt: '2026-12-04T11:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
       throw new Error(`Unexpected fetch: ${url}`)
@@ -181,5 +199,25 @@ describe('ConsentGate', () => {
     expect(
       await screen.findByRole('region', { name: /before you begin/i }),
     ).toBeTruthy()
+    expect(await screen.findByText(/2027-01-01/)).toBeTruthy()
+
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.click(checkboxes[0])
+    fireEvent.click(checkboxes[1])
+    fireEvent.click(
+      screen.getByRole('button', { name: /i understand and continue/i }),
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('region', { name: /before you begin/i }),
+      ).toBeNull()
+    })
+
+    expect(postedBody).toEqual({
+      consentVersion: '2027-01-01',
+      disclaimerAccepted: true,
+      healthContextAccepted: true,
+    })
   })
 })

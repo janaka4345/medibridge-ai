@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 
@@ -12,10 +12,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useIdentity } from '@/features/auth/auth-provider'
-import {
-  IDENTITY_ME_QUERY_KEY,
-  consentStatusSchema,
-} from '@/features/auth/types'
+import { consentStatusSchema } from '@/features/auth/types'
 import { apiJson, onConsentRequired } from '@/lib/api-client'
 
 interface ConsentAcceptPayload {
@@ -34,8 +31,8 @@ async function submitConsent(payload: ConsentAcceptPayload) {
 }
 
 export function ConsentGate() {
-  const { me, isLoading, canAccessPatientContent } = useIdentity()
-  const queryClient = useQueryClient()
+  const { me, isLoading, canAccessPatientContent, refreshIdentity } =
+    useIdentity()
   const [triggeredBy428, setTriggeredBy428] = useState(false)
   const [disclaimerChecked, setDisclaimerChecked] = useState(false)
   const [healthContextChecked, setHealthContextChecked] = useState(false)
@@ -46,8 +43,9 @@ export function ConsentGate() {
   useEffect(() => {
     return onConsentRequired(() => {
       setTriggeredBy428(true)
+      void refreshIdentity()
     })
-  }, [])
+  }, [refreshIdentity])
 
   const acceptMutation = useMutation({
     mutationFn: submitConsent,
@@ -55,7 +53,7 @@ export function ConsentGate() {
       setTriggeredBy428(false)
       setDisclaimerChecked(false)
       setHealthContextChecked(false)
-      await queryClient.invalidateQueries({ queryKey: IDENTITY_ME_QUERY_KEY })
+      await refreshIdentity()
     },
   })
 
@@ -100,7 +98,7 @@ export function ConsentGate() {
               </CardTitle>
               <CardDescription>
                 Please review and confirm these two notices before describing
-                symptoms or exploring guided doctor recommendations.
+                symptoms or exploring guided doctor discovery.
               </CardDescription>
             </div>
           </div>

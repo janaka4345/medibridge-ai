@@ -15,6 +15,9 @@ import { useIdentity } from '@/features/auth/auth-provider'
 import type { Role } from '@/features/auth/types'
 import { ConsentGate } from '@/features/consent/consent-gate'
 
+const NAV_LINK_CLASS =
+  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&.active]:bg-muted [&.active]:text-foreground'
+
 function formatRoleLabel(role: Role | null | undefined): string {
   switch (role) {
     case 'catalog_administrator':
@@ -64,47 +67,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               aria-label="Primary"
               className="flex flex-wrap items-center gap-1"
             >
-              <Link
-                to="/"
-                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&.active]:bg-muted [&.active]:text-foreground"
-              >
+              <Link to="/" className={NAV_LINK_CLASS}>
                 <Stethoscope className="size-3.5" aria-hidden="true" />
                 Doctor Discovery
               </Link>
 
-              <Link
-                to="/directory"
-                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&.active]:bg-muted [&.active]:text-foreground"
-              >
+              <Link to="/directory" className={NAV_LINK_CLASS}>
                 <Search className="size-3.5" aria-hidden="true" />
                 Directory
               </Link>
 
               {canAccessSavedHistory ? (
-                <Link
-                  to="/history"
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&.active]:bg-muted [&.active]:text-foreground"
-                >
+                <Link to="/history" className={NAV_LINK_CLASS}>
                   <History className="size-3.5" aria-hidden="true" />
                   Saved History
                 </Link>
               ) : null}
 
               {showCatalogAdmin ? (
-                <Link
-                  to="/admin/catalog"
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&.active]:bg-muted [&.active]:text-foreground"
-                >
+                <Link to="/admin/catalog" className={NAV_LINK_CLASS}>
                   <Shield className="size-3.5" aria-hidden="true" />
                   Catalog Admin
                 </Link>
               ) : null}
 
               {showClinicalReview ? (
-                <Link
-                  to="/clinical/review"
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&.active]:bg-muted [&.active]:text-foreground"
-                >
+                <Link to="/clinical/review" className={NAV_LINK_CLASS}>
                   <ClipboardCheck className="size-3.5" aria-hidden="true" />
                   Clinical Review
                 </Link>

@@ -11,6 +11,7 @@ from app.modules.identity.interface import (
     run_guest_purge_loop,
     validate_identity_startup_config,
 )
+from app.modules.safety.interface import safety_router, validate_safety_startup_config
 from app.shared.config import get_settings
 from app.shared.db.session import get_async_engine, get_async_sessionmaker
 from app.shared.exceptions import register_exception_handlers
@@ -48,11 +49,13 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(runtime_config_router)
     app.include_router(identity_router)
     app.include_router(catalog_router)
+    app.include_router(safety_router)
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     validate_identity_startup_config(settings)
+    validate_safety_startup_config(settings)
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(

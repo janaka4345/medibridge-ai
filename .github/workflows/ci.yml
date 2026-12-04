@@ -58,9 +58,14 @@ jobs:
           uv run pyright
           uv run lint-imports
 
-      - name: Run API unit tests
+      - name: Run API unit tests (with >=90% coverage gate on safety/domain)
         working-directory: apps/api
-        run: uv run pytest -m unit
+        run: >-
+          uv run pytest -m unit
+          --cov=app.modules.safety.domain
+          --cov-branch
+          --cov-report=term-missing
+          --cov-fail-under=90
 
       - name: Install crawler dependencies
         working-directory: apps/crawler

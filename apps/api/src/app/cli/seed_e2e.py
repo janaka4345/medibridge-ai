@@ -18,6 +18,7 @@ from app.modules.catalog.interface import (
     HOSPITAL_NINEWELLS_ID,
     seed_e2e_catalog_fixtures,
 )
+from app.modules.safety.interface import seed_dev_clinical_ruleset
 from app.shared.config import Settings, get_settings
 from app.shared.db.session import get_async_engine, get_async_sessionmaker
 
@@ -61,7 +62,10 @@ async def seed_e2e_fixtures(
     """Fail-closed idempotent E2E fixture seeder."""
     effective_settings = settings or get_settings()
     assert_e2e_seed_allowed(effective_settings)
-    return await seed_e2e_catalog_fixtures(session, now=now)
+    summary = await seed_e2e_catalog_fixtures(session, now=now)
+    _, ruleset_changed = await seed_dev_clinical_ruleset(session, settings=effective_settings)
+    summary["clinical_rulesets_changed"] = int(ruleset_changed)
+    return summary
 
 
 async def _main_async() -> None:

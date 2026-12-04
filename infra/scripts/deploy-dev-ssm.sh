@@ -66,9 +66,10 @@ export MEDIBRIDGE_DEV_ENV_FILE="/run/medibridge/dev.env"
 
 docker compose pull api web crawler edge redis
 
-# Pre-swap database migration and canonical specialty seed against RDS using the exact target API digest
+# Pre-swap database migration, canonical specialty seed, and dev clinical ruleset seed
 docker compose run --rm --no-deps api alembic upgrade head
 docker compose run --rm --no-deps api python -m app.cli.seed_catalog_specialties
+docker compose run --rm --no-deps api python -m app.cli.seed_clinical_ruleset
 
 # Swap services cleanly with readiness wait
 docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180

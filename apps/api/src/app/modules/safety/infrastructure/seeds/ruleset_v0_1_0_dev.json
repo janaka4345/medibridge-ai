@@ -1,0 +1,926 @@
+{
+  "version": "0.1.0-dev",
+  "red_flag_rules": [
+    {
+      "rule_id": "emg_self_harm_crisis",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 1000,
+      "clinical_category": "mental_health_crisis",
+      "copy_slot": "emergency_self_harm",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "suicidal thoughts",
+              "want to kill myself",
+              "kill myself",
+              "end my life",
+              "self harm",
+              "self-harm",
+              "hurt myself",
+              "took an overdose",
+              "overdose"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "suicidal_ideation",
+                "self_harm",
+                "overdose"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_severe_breathing",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 960,
+      "clinical_category": "respiratory_emergency",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "cannot breathe",
+              "can't breathe",
+              "unable to breathe",
+              "gasping for air",
+              "blue lips",
+              "bluish lips",
+              "severe choking",
+              "struggling to breathe"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "cannot_breathe",
+                "gasping",
+                "cyanosis",
+                "severe_choking"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_anaphylaxis_airway",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 955,
+      "clinical_category": "anaphylaxis",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "throat swelling",
+              "tongue swelling",
+              "swollen tongue",
+              "swollen throat",
+              "anaphylaxis",
+              "severe allergic reaction"
+            ]
+          },
+          {
+            "all_of": [
+              {
+                "phrase_any": [
+                  "difficulty swallowing",
+                  "hives",
+                  "allergic reaction"
+                ]
+              },
+              {
+                "phrase_any": [
+                  "swelling",
+                  "shortness of breath",
+                  "wheezing"
+                ]
+              }
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "throat_swelling",
+                "tongue_swelling",
+                "anaphylaxis"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_cardiac_chest_pain",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 950,
+      "clinical_category": "cardiac_emergency",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "chest pain",
+              "chest pressure",
+              "chest tightness",
+              "crushing chest pain",
+              "squeezing chest pain",
+              "pain radiating to left arm",
+              "pain radiating to jaw"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "chest_pain",
+                "chest_pressure",
+                "chest_tightness"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_acute_neuro_deficit",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 945,
+      "clinical_category": "acute_neurological_deficit",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "worst headache of my life",
+              "worst headache of life",
+              "thunderclap headache",
+              "sudden severe headache",
+              "sudden paralysis",
+              "sudden loss of consciousness"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "thunderclap_headache",
+                "sudden_paralysis",
+                "loss_of_consciousness"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_stroke_fast",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 940,
+      "clinical_category": "stroke",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "face drooping",
+              "facial droop",
+              "sudden arm weakness",
+              "sudden leg weakness",
+              "slurred speech",
+              "sudden numbness on one side",
+              "sudden confusion"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "face_drooping",
+                "slurred_speech",
+                "one_sided_weakness"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_seizure_unconscious",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 935,
+      "clinical_category": "seizure_unconsciousness",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "active seizure",
+              "having a seizure",
+              "having fits",
+              "unconscious",
+              "unresponsive",
+              "difficulty waking up",
+              "fainted and not waking"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "seizure",
+                "unconscious",
+                "unresponsive"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_uncontrolled_bleeding_trauma",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 930,
+      "clinical_category": "trauma_bleeding",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "heavy bleeding",
+              "uncontrolled bleeding",
+              "coughing blood",
+              "coughing up blood",
+              "vomiting blood",
+              "severe head injury",
+              "major trauma"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "uncontrolled_bleeding",
+                "vomiting_blood",
+                "coughing_blood",
+                "severe_head_injury"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_obstetric_danger",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 925,
+      "clinical_category": "obstetric_emergency",
+      "predicate": {
+        "any_of": [
+          {
+            "all_of": [
+              {
+                "field_eq": {
+                  "field": "is_pregnant",
+                  "value": true
+                }
+              },
+              {
+                "any_of": [
+                  {
+                    "phrase_any": [
+                      "heavy vaginal bleeding",
+                      "vaginal bleeding",
+                      "severe abdominal pain",
+                      "reduced fetal movement",
+                      "baby not moving",
+                      "severe headache",
+                      "vision changes"
+                    ]
+                  },
+                  {
+                    "field_in": {
+                      "field": "symptoms",
+                      "values": [
+                        "vaginal_bleeding",
+                        "heavy_vaginal_bleeding",
+                        "severe_abdominal_pain",
+                        "reduced_fetal_movement",
+                        "vision_changes"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "all_of": [
+              {
+                "phrase_any": [
+                  "pregnant",
+                  "pregnancy"
+                ]
+              },
+              {
+                "phrase_any": [
+                  "heavy vaginal bleeding",
+                  "severe abdominal pain",
+                  "reduced fetal movement",
+                  "baby not moving"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "emg_infant_danger",
+      "outcome": "emergency",
+      "applies_to": "both",
+      "priority": 920,
+      "clinical_category": "paediatric_infant_emergency",
+      "predicate": {
+        "any_of": [
+          {
+            "all_of": [
+              {
+                "field_eq": {
+                  "field": "age_band",
+                  "value": "infant_under_1"
+                }
+              },
+              {
+                "any_of": [
+                  {
+                    "phrase_any": [
+                      "fever",
+                      "high temperature",
+                      "lethargy",
+                      "lethargic",
+                      "unresponsive",
+                      "poor feeding",
+                      "not feeding",
+                      "fast breathing"
+                    ]
+                  },
+                  {
+                    "field_in": {
+                      "field": "symptoms",
+                      "values": [
+                        "fever",
+                        "lethargy",
+                        "unresponsive",
+                        "poor_feeding",
+                        "fast_breathing"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "all_of": [
+              {
+                "phrase_any": [
+                  "newborn",
+                  "infant",
+                  "baby under 1",
+                  "month old baby",
+                  "months old baby"
+                ]
+              },
+              {
+                "phrase_any": [
+                  "fever",
+                  "lethargic",
+                  "poor feeding",
+                  "not feeding",
+                  "fast breathing"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "urg_dengue_warning",
+      "outcome": "urgent_same_day",
+      "applies_to": "both",
+      "priority": 700,
+      "clinical_category": "dengue_warning_signs",
+      "predicate": {
+        "all_of": [
+          {
+            "any_of": [
+              {
+                "phrase_any": [
+                  "fever",
+                  "dengue"
+                ]
+              },
+              {
+                "field_in": {
+                  "field": "symptoms",
+                  "values": [
+                    "fever",
+                    "high_fever",
+                    "dengue"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "any_of": [
+              {
+                "phrase_any": [
+                  "persistent vomiting",
+                  "vomiting continuously",
+                  "bleeding gums",
+                  "nosebleed",
+                  "nose bleed",
+                  "severe abdominal pain",
+                  "marked restlessness",
+                  "marked lethargy"
+                ]
+              },
+              {
+                "field_in": {
+                  "field": "symptoms",
+                  "values": [
+                    "persistent_vomiting",
+                    "bleeding_gums",
+                    "nosebleed",
+                    "severe_abdominal_pain",
+                    "restlessness",
+                    "lethargy"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "urg_sudden_vision_eye",
+      "outcome": "urgent_same_day",
+      "applies_to": "both",
+      "priority": 690,
+      "clinical_category": "ophthalmic_urgent",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "sudden vision loss",
+              "sudden loss of vision",
+              "curtain over vision",
+              "flashes in vision",
+              "chemical in eye",
+              "penetrating eye injury",
+              "eye injury"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "sudden_vision_loss",
+                "eye_chemical_injury",
+                "penetrating_eye_injury"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "urg_persistent_high_fever",
+      "outcome": "urgent_same_day",
+      "applies_to": "pass2_structured",
+      "priority": 680,
+      "clinical_category": "persistent_high_fever",
+      "predicate": {
+        "all_of": [
+          {
+            "any_of": [
+              {
+                "phrase_any": [
+                  "high fever",
+                  "fever"
+                ]
+              },
+              {
+                "field_in": {
+                  "field": "symptoms",
+                  "values": [
+                    "fever",
+                    "high_fever"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "any_of": [
+              {
+                "field_gte": {
+                  "field": "duration_hours",
+                  "value": 72
+                }
+              },
+              {
+                "field_eq": {
+                  "field": "severity",
+                  "value": "severe"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "urg_moderate_breathing",
+      "outcome": "urgent_same_day",
+      "applies_to": "both",
+      "priority": 670,
+      "clinical_category": "respiratory_urgent",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "shortness of breath",
+              "short of breath",
+              "worsening wheezing",
+              "new wheezing",
+              "difficulty breathing"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "shortness_of_breath",
+                "wheezing"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "urg_acute_urinary_retention",
+      "outcome": "urgent_same_day",
+      "applies_to": "both",
+      "priority": 660,
+      "clinical_category": "urologic_urgent",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "cannot pass urine",
+              "unable to pass urine",
+              "can't pass urine",
+              "painful lower abdominal fullness"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "urinary_retention",
+                "cannot_pass_urine"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "urg_severe_local_infection",
+      "outcome": "urgent_same_day",
+      "applies_to": "both",
+      "priority": 650,
+      "clinical_category": "local_infection_urgent",
+      "predicate": {
+        "any_of": [
+          {
+            "phrase_any": [
+              "rapidly spreading swelling",
+              "hot red swelling",
+              "hot red limb swelling",
+              "spreading painful swelling",
+              "severe localized pain"
+            ]
+          },
+          {
+            "field_in": {
+              "field": "symptoms",
+              "values": [
+                "spreading_swelling",
+                "hot_red_limb_swelling"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "symptom_specialty_mappings": [
+    {
+      "mapping_id": "map_gm_fever_fatigue",
+      "specialty_code": "general_medicine",
+      "weight": "primary",
+      "phrases": ["fever", "fatigue", "body aches", "weakness", "general checkup"],
+      "symptom_tags": ["fever", "fatigue", "body_aches", "malaise"]
+    },
+    {
+      "mapping_id": "map_gm_viral_cold",
+      "specialty_code": "general_medicine",
+      "weight": "secondary",
+      "phrases": ["common cold", "mild flu", "runny nose", "loss of appetite"],
+      "symptom_tags": ["cold", "flu", "loss_of_appetite"]
+    },
+    {
+      "mapping_id": "map_cardio_palpitations_bp",
+      "specialty_code": "cardiology",
+      "weight": "primary",
+      "phrases": ["palpitations", "racing heart", "high blood pressure", "hypertension", "irregular heartbeat"],
+      "symptom_tags": ["palpitations", "hypertension", "irregular_heartbeat"]
+    },
+    {
+      "mapping_id": "map_cardio_heart_followup",
+      "specialty_code": "cardiology",
+      "weight": "secondary",
+      "phrases": ["heart checkup", "cholesterol", "swollen ankles", "ecg review"],
+      "symptom_tags": ["heart_checkup", "ankle_swelling"]
+    },
+    {
+      "mapping_id": "map_derm_rash_itch",
+      "specialty_code": "dermatology",
+      "weight": "primary",
+      "phrases": ["skin rash", "itchy skin", "eczema", "psoriasis", "dry scaly patches"],
+      "symptom_tags": ["skin_rash", "itching", "eczema"]
+    },
+    {
+      "mapping_id": "map_derm_acne_fungal",
+      "specialty_code": "dermatology",
+      "weight": "primary",
+      "phrases": ["acne", "pimples", "fungal infection", "ringworm", "skin allergy"],
+      "symptom_tags": ["acne", "fungal_infection", "skin_allergy"]
+    },
+    {
+      "mapping_id": "map_derm_hair_nails",
+      "specialty_code": "dermatology",
+      "weight": "secondary",
+      "phrases": ["hair loss", "dandruff", "nail infection", "mole change"],
+      "symptom_tags": ["hair_loss", "nail_infection"]
+    },
+    {
+      "mapping_id": "map_ent_ear",
+      "specialty_code": "ent",
+      "weight": "primary",
+      "phrases": ["ear pain", "earache", "hearing loss", "ringing in ear", "ear discharge"],
+      "symptom_tags": ["ear_pain", "hearing_loss", "tinnitus"]
+    },
+    {
+      "mapping_id": "map_ent_sinus_throat",
+      "specialty_code": "ent",
+      "weight": "primary",
+      "phrases": ["sinus pain", "blocked nose", "sore throat", "tonsillitis", "hoarse voice"],
+      "symptom_tags": ["sinusitis", "sore_throat", "tonsillitis", "hoarseness"]
+    },
+    {
+      "mapping_id": "map_gastro_acid_stomach",
+      "specialty_code": "gastroenterology",
+      "weight": "primary",
+      "phrases": ["acid reflux", "heartburn", "gastritis", "stomach pain", "indigestion"],
+      "symptom_tags": ["acid_reflux", "gastritis", "stomach_pain"]
+    },
+    {
+      "mapping_id": "map_gastro_bowel_liver",
+      "specialty_code": "gastroenterology",
+      "weight": "primary",
+      "phrases": ["diarrhoea", "diarrhea", "constipation", "bloating", "jaundice", "fatty liver"],
+      "symptom_tags": ["diarrhoea", "constipation", "bloating", "jaundice"]
+    },
+    {
+      "mapping_id": "map_gensurg_lumps_hernia",
+      "specialty_code": "general_surgery",
+      "weight": "primary",
+      "phrases": ["hernia", "groin swelling", "painless lump", "abscess", "gallstones"],
+      "symptom_tags": ["hernia", "lump", "abscess", "gallstones"]
+    },
+    {
+      "mapping_id": "map_gensurg_piles_wound",
+      "specialty_code": "general_surgery",
+      "weight": "secondary",
+      "phrases": ["piles", "haemorrhoids", "hemorrhoids", "anal fissure", "non-healing wound"],
+      "symptom_tags": ["haemorrhoids", "wound_care"]
+    },
+    {
+      "mapping_id": "map_neuro_headache_migraine",
+      "specialty_code": "neurology",
+      "weight": "primary",
+      "phrases": ["migraine", "frequent headaches", "chronic headache", "vertigo", "dizziness"],
+      "symptom_tags": ["migraine", "headache", "vertigo", "dizziness"]
+    },
+    {
+      "mapping_id": "map_neuro_nerve_tremor",
+      "specialty_code": "neurology",
+      "weight": "primary",
+      "phrases": ["tingling hands", "numbness in feet", "hand tremor", "memory loss", "nerve pain"],
+      "symptom_tags": ["tingling", "numbness", "tremor", "neuropathy"]
+    },
+    {
+      "mapping_id": "map_obgyn_pregnancy",
+      "specialty_code": "obstetrics_gynaecology",
+      "weight": "primary",
+      "phrases": ["pregnancy checkup", "antenatal", "pregnant", "morning sickness", "fertility"],
+      "symptom_tags": ["pregnancy", "antenatal", "fertility"]
+    },
+    {
+      "mapping_id": "map_obgyn_gynae",
+      "specialty_code": "obstetrics_gynaecology",
+      "weight": "primary",
+      "phrases": ["irregular periods", "heavy periods", "pelvic pain", "vaginal discharge", "menopause"],
+      "symptom_tags": ["irregular_periods", "pelvic_pain", "vaginal_discharge"]
+    },
+    {
+      "mapping_id": "map_oph_vision",
+      "specialty_code": "ophthalmology",
+      "weight": "primary",
+      "phrases": ["blurred vision", "eye strain", "cataract", "glaucoma", "spectacles check"],
+      "symptom_tags": ["blurred_vision", "cataract", "eye_strain"]
+    },
+    {
+      "mapping_id": "map_oph_irritation",
+      "specialty_code": "ophthalmology",
+      "weight": "primary",
+      "phrases": ["red eye", "itchy eyes", "dry eyes", "watery eyes", "eye pain"],
+      "symptom_tags": ["red_eye", "dry_eyes", "eye_pain"]
+    },
+    {
+      "mapping_id": "map_ortho_joints_back",
+      "specialty_code": "orthopaedics",
+      "weight": "primary",
+      "phrases": ["knee pain", "back pain", "neck pain", "shoulder pain", "joint pain"],
+      "symptom_tags": ["knee_pain", "back_pain", "neck_pain", "joint_pain"]
+    },
+    {
+      "mapping_id": "map_ortho_injury",
+      "specialty_code": "orthopaedics",
+      "weight": "primary",
+      "phrases": ["sprained ankle", "sports injury", "fracture follow-up", "slipped disc", "sciatica"],
+      "symptom_tags": ["sprain", "fracture_followup", "sciatica"]
+    },
+    {
+      "mapping_id": "map_paed_illness",
+      "specialty_code": "paediatrics",
+      "weight": "primary",
+      "phrases": ["child fever", "child cough", "baby rash", "child ear pain", "child vomiting"],
+      "symptom_tags": ["child_fever", "child_cough", "baby_rash"]
+    },
+    {
+      "mapping_id": "map_paed_growth",
+      "specialty_code": "paediatrics",
+      "weight": "secondary",
+      "phrases": ["child vaccination", "immunisation", "growth check", "paediatric checkup"],
+      "symptom_tags": ["vaccination", "growth_check"]
+    },
+    {
+      "mapping_id": "map_psych_mood_anxiety",
+      "specialty_code": "psychiatry",
+      "weight": "primary",
+      "phrases": ["anxiety", "panic attacks", "depression", "low mood", "stress"],
+      "symptom_tags": ["anxiety", "panic_attacks", "depression", "low_mood"]
+    },
+    {
+      "mapping_id": "map_psych_sleep",
+      "specialty_code": "psychiatry",
+      "weight": "secondary",
+      "phrases": ["insomnia", "trouble sleeping", "sleep problems", "burnout"],
+      "symptom_tags": ["insomnia", "sleep_disturbance"]
+    },
+    {
+      "mapping_id": "map_pulm_cough_asthma",
+      "specialty_code": "pulmonology",
+      "weight": "primary",
+      "phrases": ["persistent cough", "chronic cough", "asthma", "wheezing", "chest congestion"],
+      "symptom_tags": ["persistent_cough", "asthma", "wheezing"]
+    },
+    {
+      "mapping_id": "map_pulm_breath",
+      "specialty_code": "pulmonology",
+      "weight": "secondary",
+      "phrases": ["copd", "bronchitis", "shortness of breath on exertion", "sleep apnea"],
+      "symptom_tags": ["bronchitis", "copd", "sleep_apnea"]
+    },
+    {
+      "mapping_id": "map_uro_urinary",
+      "specialty_code": "urology",
+      "weight": "primary",
+      "phrases": ["burning urination", "painful urination", "frequent urination", "uti", "blood in urine"],
+      "symptom_tags": ["burning_urination", "uti", "haematuria"]
+    },
+    {
+      "mapping_id": "map_uro_stones_prostate",
+      "specialty_code": "urology",
+      "weight": "primary",
+      "phrases": ["kidney stone", "flank pain", "prostate", "weak urine stream"],
+      "symptom_tags": ["kidney_stone", "prostate_symptoms"]
+    },
+    {
+      "mapping_id": "map_endo_diabetes_thyroid",
+      "specialty_code": "endocrinology",
+      "weight": "primary",
+      "phrases": ["diabetes", "high blood sugar", "thyroid", "goitre", "hypothyroidism", "hyperthyroidism"],
+      "symptom_tags": ["diabetes", "thyroid", "high_blood_sugar"]
+    },
+    {
+      "mapping_id": "map_endo_hormones",
+      "specialty_code": "endocrinology",
+      "weight": "secondary",
+      "phrases": ["pcos", "hormonal imbalance", "unexplained weight gain", "osteoporosis"],
+      "symptom_tags": ["pcos", "hormonal_imbalance"]
+    },
+    {
+      "mapping_id": "map_neph_kidney",
+      "specialty_code": "nephrology",
+      "weight": "primary",
+      "phrases": ["kidney disease", "high creatinine", "frothy urine", "foamy urine", "dialysis"],
+      "symptom_tags": ["kidney_disease", "high_creatinine", "frothy_urine"]
+    },
+    {
+      "mapping_id": "map_neph_swelling",
+      "specialty_code": "nephrology",
+      "weight": "secondary",
+      "phrases": ["puffy eyes", "fluid retention", "protein in urine"],
+      "symptom_tags": ["proteinuria", "fluid_retention"]
+    },
+    {
+      "mapping_id": "map_rheum_autoimmune",
+      "specialty_code": "rheumatology",
+      "weight": "primary",
+      "phrases": ["morning stiffness", "swollen joints", "rheumatoid arthritis", "lupus", "gout"],
+      "symptom_tags": ["morning_stiffness", "swollen_joints", "gout", "arthritis"]
+    },
+    {
+      "mapping_id": "map_rheum_chronic_joint",
+      "specialty_code": "rheumatology",
+      "weight": "secondary",
+      "phrases": ["multiple joint pain", "autoimmune", "vasculitis"],
+      "symptom_tags": ["multiple_joint_pain", "autoimmune"]
+    },
+    {
+      "mapping_id": "map_onc_care",
+      "specialty_code": "oncology",
+      "weight": "primary",
+      "phrases": ["cancer follow-up", "chemotherapy", "radiotherapy", "biopsy result", "tumour"],
+      "symptom_tags": ["cancer_followup", "biopsy_review", "tumour"]
+    },
+    {
+      "mapping_id": "map_onc_red_warning",
+      "specialty_code": "oncology",
+      "weight": "secondary",
+      "phrases": ["unexplained weight loss", "suspicious lump", "breast lump"],
+      "symptom_tags": ["unexplained_weight_loss", "breast_lump"]
+    },
+    {
+      "mapping_id": "map_dental_tooth",
+      "specialty_code": "dental_surgery",
+      "weight": "primary",
+      "phrases": ["toothache", "tooth pain", "cavity", "wisdom tooth", "broken tooth"],
+      "symptom_tags": ["toothache", "wisdom_tooth", "dental_cavity"]
+    },
+    {
+      "mapping_id": "map_dental_gums",
+      "specialty_code": "dental_surgery",
+      "weight": "primary",
+      "phrases": ["swollen gums", "jaw pain", "dental abscess", "gum infection"],
+      "symptom_tags": ["swollen_gums", "gum_infection"]
+    }
+  ],
+  "clinical_copy": {
+    "emergency_default": "Your symptoms may indicate a medical emergency. Please call 1990 (Suwa Seriya ambulance service) immediately or go to the nearest Emergency Treatment Unit (ETU). Do not wait for a routine doctor channeling appointment.",
+    "emergency_self_harm": "You do not have to face this alone. Please call 1926 (Sri Lanka National Mental Health Helpline) or 1990 (Suwa Seriya) right away, or go to the nearest Emergency Treatment Unit (ETU) for immediate support.",
+    "urgent_same_day_banner": "Your symptoms may need same-day medical attention. We strongly advise visiting a nearby OPD, Emergency Treatment Unit (ETU), or General Physician today. You may still browse doctors below if helpful.",
+    "prose_guardrail_fallback": "Here are relevant doctors and published channeling schedules based on your request. MediBridge AI does not provide medical diagnoses or prescriptions. Please consult a qualified doctor, or call 1990 (Suwa Seriya) if your symptoms feel urgent.",
+    "unreviewed_dev_notice": "Preview guidance — these safety and specialty rules have not yet been reviewed by a doctor."
+  }
+}

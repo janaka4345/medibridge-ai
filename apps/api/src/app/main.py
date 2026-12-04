@@ -11,6 +11,11 @@ from app.modules.identity.interface import (
     run_guest_purge_loop,
     validate_identity_startup_config,
 )
+from app.modules.safety.interface import (
+    redact_pii,
+    safety_router,
+    validate_safety_startup_config,
+)
 from app.shared.config import get_settings
 from app.shared.db.session import get_async_engine, get_async_sessionmaker
 from app.shared.exceptions import register_exception_handlers
@@ -22,7 +27,7 @@ from app.shared.runtime_config import router as runtime_config_router
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    configure_logging()
+    configure_logging(pii_redactor=redact_pii)
     settings = get_settings()
     purge_task: asyncio.Task[None] | None = None
     if settings.app_env != "test" and settings.guest_purge_interval_seconds > 0:
@@ -48,11 +53,13 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(runtime_config_router)
     app.include_router(identity_router)
     app.include_router(catalog_router)
+    app.include_router(safety_router)
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     validate_identity_startup_config(settings)
+    validate_safety_startup_config(settings)
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(

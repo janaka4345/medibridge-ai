@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.modules.catalog.interface import catalog_router
 from app.modules.identity.interface import (
     identity_router,
     run_guest_purge_loop,
@@ -46,6 +47,7 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(health_router)
     app.include_router(runtime_config_router)
     app.include_router(identity_router)
+    app.include_router(catalog_router)
 
 
 def create_app() -> FastAPI:

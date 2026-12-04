@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app.modules.catalog.infrastructure import orm as _catalog_orm  # noqa: F401
 from app.modules.identity.infrastructure import orm as _identity_orm  # noqa: F401
 from app.shared.config import get_settings
 from app.shared.db.base import Base

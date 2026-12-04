@@ -1,0 +1,85 @@
+"""Fail-closed deterministic fixture seeder for local and test environments only."""
+
+import asyncio
+import sys
+from datetime import datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.catalog.interface import (
+    DOCTOR_ANOMA_ID,
+    DOCTOR_DILSHAN_ID,
+    DOCTOR_KASUN_ID,
+    DOCTOR_NIMALI_ID,
+    DOCTOR_RUWAN_ID,
+    HOSPITAL_ASIRI_CENTRAL_ID,
+    HOSPITAL_ASIRI_KANDY_ID,
+    HOSPITAL_DURDANS_ID,
+    HOSPITAL_NINEWELLS_ID,
+    seed_e2e_catalog_fixtures,
+)
+from app.shared.config import Settings, get_settings
+from app.shared.db.session import get_async_engine, get_async_sessionmaker
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+ALLOWED_E2E_SEED_ENVS = frozenset({"local", "test"})
+
+__all__ = [
+    "ALLOWED_E2E_SEED_ENVS",
+    "DOCTOR_ANOMA_ID",
+    "DOCTOR_DILSHAN_ID",
+    "DOCTOR_KASUN_ID",
+    "DOCTOR_NIMALI_ID",
+    "DOCTOR_RUWAN_ID",
+    "HOSPITAL_ASIRI_CENTRAL_ID",
+    "HOSPITAL_ASIRI_KANDY_ID",
+    "HOSPITAL_DURDANS_ID",
+    "HOSPITAL_NINEWELLS_ID",
+    "assert_e2e_seed_allowed",
+    "main",
+    "seed_e2e_fixtures",
+]
+
+
+def assert_e2e_seed_allowed(settings: Settings) -> None:
+    """Fail closed if APP_ENV is not 'local' or 'test'."""
+    if settings.app_env not in ALLOWED_E2E_SEED_ENVS:
+        raise RuntimeError(
+            f"Refusing to run seed_e2e when APP_ENV={settings.app_env!r}. "
+            "seed_e2e is strictly restricted to APP_ENV in {'local', 'test'}."
+        )
+
+
+async def seed_e2e_fixtures(
+    session: AsyncSession,
+    *,
+    settings: Settings | None = None,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    """Fail-closed idempotent E2E fixture seeder."""
+    effective_settings = settings or get_settings()
+    assert_e2e_seed_allowed(effective_settings)
+    return await seed_e2e_catalog_fixtures(session, now=now)
+
+
+async def _main_async() -> None:
+    settings = get_settings()
+    assert_e2e_seed_allowed(settings)
+    session_factory = get_async_sessionmaker()
+    try:
+        async with session_factory() as session:
+            summary = await seed_e2e_fixtures(session, settings=settings)
+            print(f"Seeded E2E catalog fixtures: {summary}")
+    finally:
+        if get_async_engine.cache_info().currsize > 0:
+            await get_async_engine().dispose()
+
+
+def main() -> None:
+    asyncio.run(_main_async())
+
+
+if __name__ == "__main__":
+    main()

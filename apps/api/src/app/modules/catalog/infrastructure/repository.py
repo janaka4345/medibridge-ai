@@ -164,6 +164,38 @@ def _doctor_snapshot(row: DoctorORM) -> dict[str, Any]:
     }
 
 
+def _hospital_lat_lng_columns() -> tuple[Any, Any]:
+    lat_col = case(
+        (
+            HospitalORM.location.is_not(None),
+            func.ST_Y(func.ST_GeomFromWKB(func.ST_AsBinary(HospitalORM.location))),
+        ),
+        else_=None,
+    )
+    lng_col = case(
+        (
+            HospitalORM.location.is_not(None),
+            func.ST_X(func.ST_GeomFromWKB(func.ST_AsBinary(HospitalORM.location))),
+        ),
+        else_=None,
+    )
+    return lat_col, lng_col
+
+
+def _schedule_snapshot(row: PublishedScheduleORM) -> dict[str, Any]:
+    return {
+        "doctor_hospital_id": str(row.doctor_hospital_id),
+        "day_of_week": row.day_of_week,
+        "start_time": row.start_time.isoformat(),
+        "end_time": row.end_time.isoformat() if row.end_time else None,
+        "fee_min_lkr": row.fee_min_lkr,
+        "fee_max_lkr": row.fee_max_lkr,
+        "booking_url": row.booking_url,
+        "last_observed_at": row.last_observed_at.isoformat(),
+        "is_active": row.is_active,
+    }
+
+
 def _hospital_snapshot(
     row: HospitalORM,
     *,
@@ -267,6 +299,46 @@ class CatalogRepository:
             if norm in by_norm:
                 resolved[raw] = by_norm[norm]
         return resolved
+
+    async def create_specialty(
+        self,
+        *,
+        code: str,
+        name_i18n: dict[str, str | None],
+        actor_user_id: UUID | None,
+        reason: str,
+    ) -> Specialty:
+        clean_code = code.strip().lower()
+        row = SpecialtyORM(
+            id=uuid4(),
+            code=clean_code,
+            name_i18n=name_i18n,
+            is_active=True,
+        )
+        self._session.add(row)
+        try:
+            await self._session.flush()
+        except IntegrityError as exc:
+            await self._session.rollback()
+            raise DuplicateCatalogRecordError(
+                f"Specialty code '{clean_code}' already exists"
+            ) from exc
+
+        await self._record_revision(
+            entity_type=CatalogEntityType.SPECIALTY,
+            entity_id=row.id,
+            action=CatalogRevisionAction.CREATE,
+            before_snapshot=None,
+            after_snapshot={
+                "code": row.code,
+                "name_i18n": dict(row.name_i18n),
+                "is_active": row.is_active,
+            },
+            actor_user_id=actor_user_id,
+            reason=reason,
+        )
+        await self._session.commit()
+        return _to_specialty(row)
 
     async def create_specialty_alias(
         self,
@@ -372,20 +444,7 @@ class CatalogRepository:
     # ------------------------------------------------------------------
 
     def _hospital_select_with_coords(self) -> Select[HospitalORM, Any, Any]:
-        lat_col = case(
-            (
-                HospitalORM.location.is_not(None),
-                func.ST_Y(func.ST_GeomFromWKB(func.ST_AsBinary(HospitalORM.location))),
-            ),
-            else_=None,
-        )
-        lng_col = case(
-            (
-                HospitalORM.location.is_not(None),
-                func.ST_X(func.ST_GeomFromWKB(func.ST_AsBinary(HospitalORM.location))),
-            ),
-            else_=None,
-        )
+        lat_col, lng_col = _hospital_lat_lng_columns()
         return select(HospitalORM, lat_col, lng_col)
 
     async def list_hospitals(
@@ -562,20 +621,7 @@ class CatalogRepository:
             )
 
         # Affiliations + Hospitals
-        lat_col = case(
-            (
-                HospitalORM.location.is_not(None),
-                func.ST_Y(func.ST_GeomFromWKB(func.ST_AsBinary(HospitalORM.location))),
-            ),
-            else_=None,
-        )
-        lng_col = case(
-            (
-                HospitalORM.location.is_not(None),
-                func.ST_X(func.ST_GeomFromWKB(func.ST_AsBinary(HospitalORM.location))),
-            ),
-            else_=None,
-        )
+        lat_col, lng_col = _hospital_lat_lng_columns()
         aff_stmt = (
             select(DoctorHospitalORM, HospitalORM, lat_col, lng_col)
             .join(HospitalORM, HospitalORM.id == DoctorHospitalORM.hospital_id)
@@ -1024,6 +1070,23 @@ class CatalogRepository:
     # Admin CRUD Mutations
     # ------------------------------------------------------------------
 
+    async def _resolve_required_specialties(
+        self, specialty_codes: Sequence[tuple[str, bool]]
+    ) -> dict[str, SpecialtyORM]:
+        if not specialty_codes:
+            return {}
+        codes = [code.strip().lower() for code, _ in specialty_codes]
+        rows = (
+            (await self._session.execute(select(SpecialtyORM).where(SpecialtyORM.code.in_(codes))))
+            .scalars()
+            .all()
+        )
+        spec_map = {r.code: r for r in rows}
+        missing = [c for c in codes if c not in spec_map]
+        if missing:
+            raise SpecialtyNotFoundError(f"Unknown specialty codes: {', '.join(missing)}")
+        return spec_map
+
     async def create_doctor(
         self,
         *,
@@ -1040,6 +1103,15 @@ class CatalogRepository:
         reason: str,
         doctor_id: UUID | None = None,
     ) -> DoctorProfile:
+        if verification_status != VerificationStatus.UNVERIFIED_SOURCED:
+            raise InvalidCatalogStateError(
+                "New doctors must start as unverified_sourced; use the verify workflow to verify"
+            )
+        if publication_status == PublicationStatus.SUPPRESSED_OPT_OUT:
+            raise InvalidCatalogStateError(
+                "Use the PDPA suppress-opt-out workflow to suppress a doctor"
+            )
+
         norm_name = normalize_name(canonical_name)
         tombstone_candidate = compute_suppression_tombstone_hash(canonical_name, slmc_number)
         suppressed = await self._session.scalar(
@@ -1050,22 +1122,7 @@ class CatalogRepository:
                 "Doctor matches a PDPA opt-out suppression tombstone and cannot be created"
             )
 
-        spec_map: dict[str, SpecialtyORM] = {}
-        if specialty_codes:
-            codes = [code.strip().lower() for code, _ in specialty_codes]
-            rows = (
-                (
-                    await self._session.execute(
-                        select(SpecialtyORM).where(SpecialtyORM.code.in_(codes))
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            spec_map = {r.code: r for r in rows}
-            missing = [c for c in codes if c not in spec_map]
-            if missing:
-                raise SpecialtyNotFoundError(f"Unknown specialty codes: {', '.join(missing)}")
+        spec_map = await self._resolve_required_specialties(specialty_codes)
 
         row = DoctorORM(
             id=doctor_id or uuid4(),
@@ -1133,26 +1190,20 @@ class CatalogRepository:
             row.normalized_name = normalize_name(row.canonical_name)
 
         for field_name, val in updates.items():
-            if field_name in ("slmc_register_type", "publication_status") and val is not None:
-                setattr(row, field_name, val.value if hasattr(val, "value") else str(val))
+            if field_name == "publication_status" and val is not None:
+                status_val = val.value if hasattr(val, "value") else str(val)
+                if status_val == PublicationStatus.SUPPRESSED_OPT_OUT.value:
+                    raise InvalidCatalogStateError(
+                        "Use the PDPA suppress-opt-out workflow to suppress a doctor"
+                    )
+                row.publication_status = status_val
+            elif field_name == "slmc_register_type" and val is not None:
+                row.slmc_register_type = val.value if hasattr(val, "value") else str(val)
             elif hasattr(row, field_name):
                 setattr(row, field_name, val)
 
         if specialty_codes is not None:
-            codes = [code.strip().lower() for code, _ in specialty_codes]
-            rows = (
-                (
-                    await self._session.execute(
-                        select(SpecialtyORM).where(SpecialtyORM.code.in_(codes))
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            spec_map = {r.code: r for r in rows}
-            missing = [c for c in codes if c not in spec_map]
-            if missing:
-                raise SpecialtyNotFoundError(f"Unknown specialty codes: {', '.join(missing)}")
+            spec_map = await self._resolve_required_specialties(specialty_codes)
             await self._session.execute(
                 delete(DoctorSpecialtyORM).where(DoctorSpecialtyORM.doctor_id == row.id)
             )
@@ -1333,18 +1384,17 @@ class CatalogRepository:
             .values(doctor_id=target.id)
         )
 
-        # Reassign non-conflicting hospital affiliations
-        existing_hosp_ids = set(
-            (
+        # Reassign hospital affiliations and their published schedules
+        target_affs_by_hospital = {
+            aff.hospital_id: aff.id
+            for aff in (
                 await self._session.execute(
-                    select(DoctorHospitalORM.hospital_id).where(
-                        DoctorHospitalORM.doctor_id == target.id
-                    )
+                    select(DoctorHospitalORM).where(DoctorHospitalORM.doctor_id == target.id)
                 )
             )
             .scalars()
             .all()
-        )
+        }
         dup_affs = (
             (
                 await self._session.execute(
@@ -1355,10 +1405,16 @@ class CatalogRepository:
             .all()
         )
         for aff in dup_affs:
-            if aff.hospital_id not in existing_hosp_ids:
+            target_aff_id = target_affs_by_hospital.get(aff.hospital_id)
+            if target_aff_id is None:
                 aff.doctor_id = target.id
-                existing_hosp_ids.add(aff.hospital_id)
+                target_affs_by_hospital[aff.hospital_id] = aff.id
             else:
+                await self._session.execute(
+                    update(PublishedScheduleORM)
+                    .where(PublishedScheduleORM.doctor_hospital_id == aff.id)
+                    .values(doctor_hospital_id=target_aff_id)
+                )
                 aff.is_active = False
 
         await self._record_revision(
@@ -1520,15 +1576,7 @@ class CatalogRepository:
             entity_id=row.id,
             action=CatalogRevisionAction.CREATE,
             before_snapshot=None,
-            after_snapshot={
-                "doctor_hospital_id": str(row.doctor_hospital_id),
-                "day_of_week": row.day_of_week,
-                "start_time": row.start_time.isoformat(),
-                "end_time": row.end_time.isoformat() if row.end_time else None,
-                "fee_min_lkr": row.fee_min_lkr,
-                "fee_max_lkr": row.fee_max_lkr,
-                "last_observed_at": row.last_observed_at.isoformat(),
-            },
+            after_snapshot=_schedule_snapshot(row),
             actor_user_id=actor_user_id,
             reason=reason,
         )
@@ -1547,16 +1595,7 @@ class CatalogRepository:
         if row is None:
             raise ScheduleNotFoundError(f"Published schedule '{schedule_id}' not found")
 
-        before = {
-            "day_of_week": row.day_of_week,
-            "start_time": row.start_time.isoformat(),
-            "end_time": row.end_time.isoformat() if row.end_time else None,
-            "fee_min_lkr": row.fee_min_lkr,
-            "fee_max_lkr": row.fee_max_lkr,
-            "booking_url": row.booking_url,
-            "last_observed_at": row.last_observed_at.isoformat(),
-            "is_active": row.is_active,
-        }
+        before = _schedule_snapshot(row)
         for field_name, val in updates.items():
             if hasattr(row, field_name):
                 setattr(row, field_name, val)
@@ -1570,16 +1609,7 @@ class CatalogRepository:
             entity_id=row.id,
             action=CatalogRevisionAction.UPDATE,
             before_snapshot=before,
-            after_snapshot={
-                "day_of_week": row.day_of_week,
-                "start_time": row.start_time.isoformat(),
-                "end_time": row.end_time.isoformat() if row.end_time else None,
-                "fee_min_lkr": row.fee_min_lkr,
-                "fee_max_lkr": row.fee_max_lkr,
-                "booking_url": row.booking_url,
-                "last_observed_at": row.last_observed_at.isoformat(),
-                "is_active": row.is_active,
-            },
+            after_snapshot=_schedule_snapshot(row),
             actor_user_id=actor_user_id,
             reason=reason,
         )

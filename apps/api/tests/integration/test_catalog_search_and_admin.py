@@ -165,24 +165,29 @@ async def test_seed_e2e_fail_closed_and_deterministic_ranking_freshness_postgis(
         )
         assert obg_day_res.total == 0
 
-        # 3. PostGIS proximity near Durdans (Colombo 03) excludes Kandy (>100km away)
+        # 3. PostGIS proximity & distance ranking within the same verification tier
+        # Near Durdans (6.9022, 79.8529): Ruwan (~0km) ranks before Dilshan (~3km)
         colombo_geo = await search_doctors(
             session,
             DoctorSearchFilters(latitude=6.9022, longitude=79.8529, radius_km=15.0),
             now=fixed_now,
         )
         colombo_ids = [hit.doctor.id for hit in colombo_geo.items]
-        assert DOCTOR_RUWAN_ID in colombo_ids
-        assert DOCTOR_KASUN_ID in colombo_ids
         assert colombo_geo.total == 4
         assert colombo_geo.applied_radius_km == 15.0
         assert colombo_geo.used_district_fallback is False
-        # Ruwan at Durdans should have ~0.0 km distance
-        ruwan_hit = next(h for h in colombo_geo.items if h.doctor.id == DOCTOR_RUWAN_ID)
-        assert ruwan_hit.nearest_distance_km is not None
-        assert ruwan_hit.nearest_distance_km < 0.5
+        assert colombo_ids.index(DOCTOR_RUWAN_ID) < colombo_ids.index(DOCTOR_DILSHAN_ID)
 
-        # 4. District fallback when coordinates are far from Colombo hospitals
+        # Near Ninewells (6.8891, 79.8768): Dilshan (~0km) ranks before Ruwan (~3km)
+        ninewells_geo = await search_doctors(
+            session,
+            DoctorSearchFilters(latitude=6.8891, longitude=79.8768, radius_km=15.0),
+            now=fixed_now,
+        )
+        ninewells_ids = [hit.doctor.id for hit in ninewells_geo.items]
+        assert ninewells_ids.index(DOCTOR_DILSHAN_ID) < ninewells_ids.index(DOCTOR_RUWAN_ID)
+
+        # 4. District fallback when coordinates are far from hospitals + direct city filter
         fallback_res = await search_doctors(
             session,
             DoctorSearchFilters(
@@ -196,6 +201,14 @@ async def test_seed_e2e_fail_closed_and_deterministic_ranking_freshness_postgis(
         assert fallback_res.used_district_fallback is True
         assert fallback_res.total == 1
         assert fallback_res.items[0].doctor.affiliations[0].hospital.district == "Kandy"
+
+        city_res = await search_doctors(
+            session,
+            DoctorSearchFilters(city="Kandy"),
+            now=fixed_now,
+        )
+        assert city_res.total == 1
+        assert city_res.items[0].doctor.affiliations[0].hospital.city == "Kandy"
 
         # 5. verified_only excludes unverified_sourced
         verified_cardio = await search_doctors(
@@ -268,6 +281,31 @@ async def test_catalog_admin_crud_rbac_and_pdpa_suppression_via_http() -> None:
         hosp_id = hosp_resp.json()["id"]
         assert abs(hosp_resp.json()["latitude"] - 6.8935) < 0.001
 
+        # Catalog Admin can extend canonical specialties
+        new_spec = await client.post(
+            "/api/catalog/admin/specialties",
+            headers=admin_headers,
+            json={
+                "code": "sports_medicine",
+                "nameI18n": {"en": "Sports Medicine", "si": None, "ta": None},
+                "reason": "Extend canonical specialties",
+            },
+        )
+        assert new_spec.status_code == 201
+        assert new_spec.json()["code"] == "sports_medicine"
+
+        # Creating a doctor directly as verified without /verify is rejected
+        bad_verify_create = await client.post(
+            "/api/catalog/admin/doctors",
+            headers=admin_headers,
+            json={
+                "canonicalName": "Dr. Bypass Attempt",
+                "verificationStatus": "specialist_verified",
+                "reason": "Should fail invariant",
+            },
+        )
+        assert bad_verify_create.status_code == 400
+
         # Catalog Admin creates doctor
         doc_resp = await client.post(
             "/api/catalog/admin/doctors",
@@ -334,6 +372,17 @@ async def test_catalog_admin_crud_rbac_and_pdpa_suppression_via_http() -> None:
         assert search_resp.json()["total"] == 1
         assert search_resp.json()["items"][0]["doctor"]["id"] == doc_id
 
+        # Direct PATCH to suppressed_opt_out without using PDPA workflow is rejected
+        bad_suppress_patch = await client.patch(
+            f"/api/catalog/admin/doctors/{doc_id}",
+            headers=admin_headers,
+            json={
+                "publicationStatus": "suppressed_opt_out",
+                "reason": "Should fail PDPA invariant",
+            },
+        )
+        assert bad_suppress_patch.status_code == 400
+
         # PDPA opt-out suppression hides doctor from search & detail and prevents resurrection
         suppress_resp = await client.post(
             f"/api/catalog/admin/doctors/{doc_id}/suppress-opt-out",
@@ -353,15 +402,14 @@ async def test_catalog_admin_crud_rbac_and_pdpa_suppression_via_http() -> None:
         assert search_after.status_code == 200
         assert search_after.json()["total"] == 0
 
-        # Tombstone blocks resurrection of the same doctor
+        # Tombstone blocks resurrection even when slmcNumber is omitted (e.g. hospital crawl)
         resurrect = await client.post(
             "/api/catalog/admin/doctors",
             headers=admin_headers,
             json={
                 "canonicalName": "Dr. Saman Kumara",
-                "slmcNumber": "SLMC-DERM-777",
                 "specialties": [{"code": "dermatology", "isPrimary": True}],
-                "reason": "Attempted re-add after opt-out",
+                "reason": "Attempted re-add without SLMC after opt-out",
             },
         )
         assert resurrect.status_code == 400

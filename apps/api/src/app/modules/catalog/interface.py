@@ -26,6 +26,18 @@ from app.modules.catalog.domain.models import (
     VerificationMethod,
     VerificationStatus,
 )
+from app.modules.catalog.infrastructure.e2e_seed import (
+    DOCTOR_ANOMA_ID,
+    DOCTOR_DILSHAN_ID,
+    DOCTOR_KASUN_ID,
+    DOCTOR_NIMALI_ID,
+    DOCTOR_RUWAN_ID,
+    HOSPITAL_ASIRI_CENTRAL_ID,
+    HOSPITAL_ASIRI_KANDY_ID,
+    HOSPITAL_DURDANS_ID,
+    HOSPITAL_NINEWELLS_ID,
+    seed_e2e_catalog_fixtures,
+)
 from app.modules.catalog.infrastructure.repository import CatalogRepository
 from app.modules.catalog.presentation.routes import router as catalog_router
 
@@ -64,6 +76,15 @@ async def seed_canonical_specialties_and_aliases(session: AsyncSession) -> tuple
 
 
 __all__ = [
+    "DOCTOR_ANOMA_ID",
+    "DOCTOR_DILSHAN_ID",
+    "DOCTOR_KASUN_ID",
+    "DOCTOR_NIMALI_ID",
+    "DOCTOR_RUWAN_ID",
+    "HOSPITAL_ASIRI_CENTRAL_ID",
+    "HOSPITAL_ASIRI_KANDY_ID",
+    "HOSPITAL_DURDANS_ID",
+    "HOSPITAL_NINEWELLS_ID",
     "CatalogEntityType",
     "CatalogRevision",
     "CatalogRevisionAction",
@@ -87,4 +108,5 @@ __all__ = [
     "resolve_specialty_codes",
     "search_doctors",
     "seed_canonical_specialties_and_aliases",
+    "seed_e2e_catalog_fixtures",
 ]

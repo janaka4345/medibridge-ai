@@ -104,11 +104,15 @@ def normalize_alias(value: str) -> str:
     return _WHITESPACE_RE.sub(" ", value.strip().lower())
 
 
-def compute_suppression_tombstone_hash(canonical_name: str, slmc_number: str | None) -> str:
-    """Compute an irreversible SHA-256 hash so PDPA-suppressed doctors are never resurrected."""
+def compute_suppression_tombstone_hash(canonical_name: str, slmc_number: str | None = None) -> str:
+    """Compute an irreversible SHA-256 hash so PDPA-suppressed doctors are never resurrected.
+
+    Keyed on normalized canonical name so hospital directories that omit SLMC numbers
+    (ADR-0004) cannot resurrect an opted-out doctor with slmc_number=None.
+    """
+    _ = slmc_number
     norm_name = normalize_name(canonical_name)
-    norm_slmc = (slmc_number or "").strip().lower()
-    payload = f"medibridge:pdpa-opt-out:v1|{norm_name}|{norm_slmc}"
+    payload = f"medibridge:pdpa-opt-out:v1|{norm_name}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

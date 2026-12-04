@@ -310,6 +310,12 @@ class UpdateScheduleRequest(BaseModel):
     reason: str = Field(default="Catalog admin schedule update", min_length=3, max_length=500)
 
 
+class CreateSpecialtyRequest(BaseModel):
+    code: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9_]+$")
+    nameI18n: dict[str, str | None]
+    reason: str = Field(default="Catalog admin specialty create", min_length=3, max_length=500)
+
+
 class CreateSpecialtyAliasRequest(BaseModel):
     specialtyCode: str = Field(min_length=1, max_length=64)
     alias: str = Field(min_length=1, max_length=160)
@@ -821,6 +827,28 @@ async def admin_update_schedule(
     except CatalogDomainError as exc:
         raise _translate_domain_error(exc) from exc
     return _serialize_schedule(schedule)
+
+
+@router.post(
+    "/admin/specialties",
+    response_model=SpecialtyResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def admin_create_specialty(
+    body: CreateSpecialtyRequest,
+    actor: CatalogAdminUser,
+    repo: Annotated[CatalogRepository, Depends(get_catalog_repository)],
+) -> SpecialtyResponse:
+    try:
+        specialty = await repo.create_specialty(
+            code=body.code,
+            name_i18n=body.nameI18n,
+            actor_user_id=actor.id,
+            reason=body.reason,
+        )
+    except CatalogDomainError as exc:
+        raise _translate_domain_error(exc) from exc
+    return _serialize_specialty(specialty)
 
 
 @router.post(

@@ -100,8 +100,8 @@ def test_name_normalization_and_pdpa_tombstone_hash_are_deterministic() -> None:
     assert normalize_name("Prof. (Mrs.) Nimali Silva") == "nimali silva"
 
     h1 = compute_suppression_tombstone_hash("Dr. A. B. Perera", "SLMC-12345")
-    h2 = compute_suppression_tombstone_hash("A B PERERA", "slmc-12345")
-    h3 = compute_suppression_tombstone_hash("Dr. A. B. Perera", "SLMC-99999")
+    h2 = compute_suppression_tombstone_hash("A B PERERA", None)
+    h3 = compute_suppression_tombstone_hash("Dr. C. D. Silva", "SLMC-99999")
     assert h1 == h2
     assert h1 != h3
     assert len(h1) == 64

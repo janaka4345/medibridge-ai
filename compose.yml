@@ -22,7 +22,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     command: ["redis-server", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
@@ -113,7 +113,7 @@ services:
 
   flower:
     profiles: ["dev-tools"]
-    image: mher/flower:2.0@sha256:51c3c3db5be343e6335e3dbca5348708932bbcca992df6a39f1dad91e3b340df
+    image: mher/flower:2.2@sha256:1424cf19a9183b505123411b3ecccf74c0a625d15b216f568f4d111b2817c349
     environment:
       CELERY_BROKER_URL: ${REDIS_URL:-redis://redis:6379/0}
       FLOWER_PORT: "5555"

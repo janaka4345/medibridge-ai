@@ -298,6 +298,7 @@ jobs:
         if: needs.publish.result == 'success'
         env:
           APP_ENV: test
+          AUTH_MODE: test
           COMPOSE_FILE: compose.yml:compose.published.yaml
           API_IMAGE: ${{ needs.publish.outputs.api_image }}
           WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
@@ -311,6 +312,7 @@ jobs:
         if: needs.publish.result == 'skipped'
         env:
           APP_ENV: test
+          AUTH_MODE: test
         run: docker compose up -d --build --wait --wait-timeout 180
 
       - name: Scan locally built api image with Grype (PR)

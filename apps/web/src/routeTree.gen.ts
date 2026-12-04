@@ -10,33 +10,80 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DirectoryRouteImport } from './routes/directory'
+import { Route as HistoryRouteImport } from './routes/history'
+import { Route as AdminCatalogRouteImport } from './routes/admin/catalog'
+import { Route as ClinicalReviewRouteImport } from './routes/clinical/review'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DirectoryRoute = DirectoryRouteImport.update({
+  id: '/directory',
+  path: '/directory',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoryRoute = HistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminCatalogRoute = AdminCatalogRouteImport.update({
+  id: '/admin/catalog',
+  path: '/admin/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClinicalReviewRoute = ClinicalReviewRouteImport.update({
+  id: '/clinical/review',
+  path: '/clinical/review',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/directory': typeof DirectoryRoute
+  '/history': typeof HistoryRoute
+  '/admin/catalog': typeof AdminCatalogRoute
+  '/clinical/review': typeof ClinicalReviewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/directory': typeof DirectoryRoute
+  '/history': typeof HistoryRoute
+  '/admin/catalog': typeof AdminCatalogRoute
+  '/clinical/review': typeof ClinicalReviewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/directory': typeof DirectoryRoute
+  '/history': typeof HistoryRoute
+  '/admin/catalog': typeof AdminCatalogRoute
+  '/clinical/review': typeof ClinicalReviewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    '/' | '/directory' | '/history' | '/admin/catalog' | '/clinical/review'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/directory' | '/history' | '/admin/catalog' | '/clinical/review'
+  id:
+    | '__root__'
+    | '/'
+    | '/directory'
+    | '/history'
+    | '/admin/catalog'
+    | '/clinical/review'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DirectoryRoute: typeof DirectoryRoute
+  HistoryRoute: typeof HistoryRoute
+  AdminCatalogRoute: typeof AdminCatalogRoute
+  ClinicalReviewRoute: typeof ClinicalReviewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +95,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/directory': {
+      id: '/directory'
+      path: '/directory'
+      fullPath: '/directory'
+      preLoaderRoute: typeof DirectoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history': {
+      id: '/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof HistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/catalog': {
+      id: '/admin/catalog'
+      path: '/admin/catalog'
+      fullPath: '/admin/catalog'
+      preLoaderRoute: typeof AdminCatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clinical/review': {
+      id: '/clinical/review'
+      path: '/clinical/review'
+      fullPath: '/clinical/review'
+      preLoaderRoute: typeof ClinicalReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DirectoryRoute: DirectoryRoute,
+  HistoryRoute: HistoryRoute,
+  AdminCatalogRoute: AdminCatalogRoute,
+  ClinicalReviewRoute: ClinicalReviewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

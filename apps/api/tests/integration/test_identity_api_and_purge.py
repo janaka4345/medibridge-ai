@@ -91,7 +91,7 @@ async def test_jit_provisioning_and_consent_428_gate_for_patient_and_guest() -> 
         assert guest_resp.status_code == 201
         assert GUEST_COOKIE_NAME in guest_resp.cookies
 
-        blocked_guest = await client.get("/api/_test/discovery-turn")
+        blocked_guest = await client.get("/api/consent/verify")
         assert blocked_guest.status_code == 428
 
         consent_guest = await client.post(
@@ -101,9 +101,13 @@ async def test_jit_provisioning_and_consent_428_gate_for_patient_and_guest() -> 
         assert consent_guest.status_code == 200
         assert consent_guest.json()["isAccepted"] is True
 
-        allowed_guest = await client.get("/api/_test/discovery-turn")
+        allowed_guest = await client.get("/api/consent/verify")
         assert allowed_guest.status_code == 200
-        assert allowed_guest.json()["kind"] == "guest"
+        assert allowed_guest.json() == {
+            "status": "accepted",
+            "activeVersion": "2026-12-01",
+            "kind": "guest",
+        }
 
         # 2. Signed-in Patient JIT provisioning + 428 gate + version bump
         headers = {"X-Test-Clerk-User-Id": clerk_id}

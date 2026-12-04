@@ -56,6 +56,9 @@ async def purge_expired_guest_sessions(
             deleted_count = await repo.delete_guest_sessions(expired_ids)
             logger.info("Purged %d expired guest sessions.", deleted_count)
             return deleted_count
+        except Exception:
+            await session.rollback()
+            raise
         finally:
             await session.execute(
                 text("SELECT pg_advisory_unlock(:lock_key)"),

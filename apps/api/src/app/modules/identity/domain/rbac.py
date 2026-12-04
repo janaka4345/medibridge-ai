@@ -17,6 +17,7 @@ from app.modules.identity.domain.models import (
     ConsentStatus,
     IdentityUser,
     Role,
+    RoleAuditAction,
 )
 
 
@@ -37,16 +38,16 @@ def validate_role_set(roles: Iterable[Role]) -> Role:
     return next(iter(staff), Role.PATIENT)
 
 
-def validate_staff_role_transition(current_role: Role, target_role: Role) -> str:
-    """Validate a staff role grant or revocation and return the audit action ('grant'|'revoke')."""
+def validate_staff_role_transition(current_role: Role, target_role: Role) -> RoleAuditAction:
+    """Validate a staff role grant or revocation and return the audit action."""
     if current_role == target_role:
         raise RoleSeparationViolationError(f"User already holds role '{target_role.value}'.")
 
     if target_role == Role.PATIENT:
-        return "revoke"
+        return RoleAuditAction.REVOKE
 
     if current_role == Role.PATIENT:
-        return "grant"
+        return RoleAuditAction.GRANT
 
     if {current_role, target_role} == {Role.CATALOG_ADMINISTRATOR, Role.CLINICAL_REVIEWER}:
         raise RoleSeparationViolationError(

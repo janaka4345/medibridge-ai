@@ -6,13 +6,20 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, Field
 
-from app.modules.identity.application.ports import UserDeactivatedHook
 from app.modules.identity.domain.errors import (
     InvalidWebhookSignatureError,
     RoleSeparationViolationError,
 )
-from app.modules.identity.domain.models import ActorContext, IdentityUser, Role
+from app.modules.identity.domain.models import (
+    ActorContext,
+    ConsentStatus,
+    IdentityUser,
+    Role,
+    RoleAuditAction,
+    RoleAuditEntry,
+)
 from app.modules.identity.domain.rbac import evaluate_consent_status
+from app.modules.identity.infrastructure.hooks import get_user_deactivated_hooks
 from app.modules.identity.infrastructure.repository import IdentityRepository
 from app.modules.identity.infrastructure.security import (
     GUEST_COOKIE_NAME,
@@ -23,23 +30,13 @@ from app.modules.identity.presentation.dependencies import (
     get_current_actor,
     get_guest_cookie_signer,
     get_identity_repository,
+    require_patient_content_access,
     require_roles,
 )
 from app.shared.config import Settings, get_settings
 from app.shared.exceptions import AppError, ConflictError, UnauthorizedError
 
 router = APIRouter(prefix="/api", tags=["identity"])
-
-_user_deactivated_hooks: list[UserDeactivatedHook] = []
-
-
-def register_user_deactivated_hook(hook: UserDeactivatedHook) -> None:
-    if hook not in _user_deactivated_hooks:
-        _user_deactivated_hooks.append(hook)
-
-
-def clear_user_deactivated_hooks() -> None:
-    _user_deactivated_hooks.clear()
 
 
 class ConsentStatusResponse(BaseModel):
@@ -83,7 +80,7 @@ class RoleAuditResponse(BaseModel):
     targetUserId: UUID
     previousRole: Role
     newRole: Role
-    action: str
+    action: RoleAuditAction
     reason: str
     createdAt: datetime
 
@@ -102,22 +99,38 @@ class WebhookResponse(BaseModel):
     deactivated: bool
 
 
+def _to_consent_status_response(consent: ConsentStatus) -> ConsentStatusResponse:
+    return ConsentStatusResponse(
+        activeVersion=consent.active_version,
+        acceptedVersion=consent.accepted_version,
+        isAccepted=consent.is_accepted,
+        acceptedAt=consent.accepted_at,
+    )
+
+
+def _to_role_audit_response(entry: RoleAuditEntry) -> RoleAuditResponse:
+    return RoleAuditResponse(
+        id=entry.id,
+        actorUserId=entry.actor_user_id,
+        targetUserId=entry.target_user_id,
+        previousRole=entry.previous_role,
+        newRole=entry.new_role,
+        action=entry.action,
+        reason=entry.reason,
+        createdAt=entry.created_at,
+    )
+
+
 @router.get("/me", response_model=MeResponse)
 async def get_me(
     actor: Annotated[ActorContext, Depends(get_current_actor)],
     repo: Annotated[IdentityRepository, Depends(get_identity_repository)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> MeResponse:
-    latest = await repo.get_latest_consent(
-        user_id=actor.user.id if actor.user is not None else None,
-        guest_session_id=actor.guest_session.id if actor.guest_session is not None else None,
-    )
-    consent = evaluate_consent_status(settings.active_consent_version, latest)
-    consent_resp = ConsentStatusResponse(
-        activeVersion=consent.active_version,
-        acceptedVersion=consent.accepted_version,
-        isAccepted=consent.is_accepted,
-        acceptedAt=consent.accepted_at,
+    user_id, guest_session_id = actor.subject_ids
+    latest = await repo.get_latest_consent(user_id=user_id, guest_session_id=guest_session_id)
+    consent_resp = _to_consent_status_response(
+        evaluate_consent_status(settings.active_consent_version, latest)
     )
 
     if actor.user is not None:
@@ -182,31 +195,20 @@ async def get_consent_status(
     repo: Annotated[IdentityRepository, Depends(get_identity_repository)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ConsentStatusResponse:
-    latest = await repo.get_latest_consent(
-        user_id=actor.user.id if actor.user is not None else None,
-        guest_session_id=actor.guest_session.id if actor.guest_session is not None else None,
-    )
-    consent = evaluate_consent_status(settings.active_consent_version, latest)
-    return ConsentStatusResponse(
-        activeVersion=consent.active_version,
-        acceptedVersion=consent.accepted_version,
-        isAccepted=consent.is_accepted,
-        acceptedAt=consent.accepted_at,
+    user_id, guest_session_id = actor.subject_ids
+    latest = await repo.get_latest_consent(user_id=user_id, guest_session_id=guest_session_id)
+    return _to_consent_status_response(
+        evaluate_consent_status(settings.active_consent_version, latest)
     )
 
 
 @router.post("/consent", response_model=ConsentStatusResponse)
 async def accept_consent(
     payload: ConsentAcceptRequest,
-    actor: Annotated[ActorContext, Depends(get_current_actor)],
+    actor: Annotated[ActorContext, Depends(require_patient_content_access)],
     repo: Annotated[IdentityRepository, Depends(get_identity_repository)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ConsentStatusResponse:
-    if actor.is_anonymous:
-        raise UnauthorizedError(
-            "An authenticated Patient or active Guest Session is required to record consent."
-        )
-
     target_version = payload.consentVersion or settings.active_consent_version
     if target_version != settings.active_consent_version:
         raise AppError(
@@ -220,19 +222,16 @@ async def accept_consent(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
+    user_id, guest_session_id = actor.subject_ids
     record = await repo.record_consent(
-        user_id=actor.user.id if actor.user is not None else None,
-        guest_session_id=actor.guest_session.id if actor.guest_session is not None else None,
+        user_id=user_id,
+        guest_session_id=guest_session_id,
         consent_version=target_version,
         disclaimer_accepted=payload.disclaimerAccepted,
         health_context_accepted=payload.healthContextAccepted,
     )
-    consent = evaluate_consent_status(settings.active_consent_version, record)
-    return ConsentStatusResponse(
-        activeVersion=consent.active_version,
-        acceptedVersion=consent.accepted_version,
-        isAccepted=consent.is_accepted,
-        acceptedAt=consent.accepted_at,
+    return _to_consent_status_response(
+        evaluate_consent_status(settings.active_consent_version, record)
     )
 
 
@@ -271,7 +270,7 @@ async def handle_clerk_webhook(
             user = await repo.deactivate_user_by_clerk_id(clerk_user_id.strip())
             if user is not None:
                 deactivated = True
-                for hook in list(_user_deactivated_hooks):
+                for hook in get_user_deactivated_hooks():
                     await hook(user.id)
 
     return WebhookResponse(status="ok", eventType=event_type, deactivated=deactivated)
@@ -299,16 +298,7 @@ async def assign_user_role(
         clerkUserId=updated_user.clerk_user_id,
         role=updated_user.role,
         roles=sorted(updated_user.roles, key=lambda r: r.value),
-        audit=RoleAuditResponse(
-            id=audit.id,
-            actorUserId=audit.actor_user_id,
-            targetUserId=audit.target_user_id,
-            previousRole=audit.previous_role,
-            newRole=audit.new_role,
-            action=audit.action,
-            reason=audit.reason,
-            createdAt=audit.created_at,
-        ),
+        audit=_to_role_audit_response(audit),
     )
 
 
@@ -319,16 +309,4 @@ async def list_user_role_audit(
     repo: Annotated[IdentityRepository, Depends(get_identity_repository)],
 ) -> list[RoleAuditResponse]:
     entries = await repo.list_role_audit_logs(user_id)
-    return [
-        RoleAuditResponse(
-            id=entry.id,
-            actorUserId=entry.actor_user_id,
-            targetUserId=entry.target_user_id,
-            previousRole=entry.previous_role,
-            newRole=entry.new_role,
-            action=entry.action,
-            reason=entry.reason,
-            createdAt=entry.created_at,
-        )
-        for entry in entries
-    ]
+    return [_to_role_audit_response(entry) for entry in entries]

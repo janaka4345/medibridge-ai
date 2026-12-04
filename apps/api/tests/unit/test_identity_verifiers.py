@@ -142,6 +142,55 @@ async def test_clerk_jwks_verifier_validates_rs256_iss_exp_and_azp() -> None:
 
 
 @pytest.mark.unit
+async def test_clerk_jwks_verifier_fails_closed_when_issuer_or_azp_unconfigured() -> None:
+    private_key, public_key = _generate_rsa_keypair()
+    token = jwt.encode(
+        {
+            "sub": "user_clerk_abc",
+            "iss": "https://example.clerk.accounts.dev",
+            "azp": "http://localhost:3000",
+            "exp": int((datetime.now(UTC) + timedelta(minutes=5)).timestamp()),
+        },
+        private_key,
+        algorithm="RS256",
+    )
+
+    no_azp_verifier = ClerkJwksAuthVerifier(
+        jwks_url="https://example.clerk.accounts.dev/.well-known/jwks.json",
+        authorized_parties=(),
+        jwk_client=_StaticJwkClient(public_key),
+    )
+    with pytest.raises(AuthenticationFailedError, match="azp"):
+        await no_azp_verifier.verify_request(f"Bearer {token}", {})
+
+    no_iss_verifier = ClerkJwksAuthVerifier(
+        jwks_url="https://example.clerk.accounts.dev/custom-keys",
+        issuer=None,
+        authorized_parties=("http://localhost:3000",),
+        jwk_client=_StaticJwkClient(public_key),
+    )
+    with pytest.raises(AuthenticationFailedError, match="iss"):
+        await no_iss_verifier.verify_request(f"Bearer {token}", {})
+
+
+@pytest.mark.unit
+def test_build_auth_verifier_reuses_cached_jwks_verifier_instance() -> None:
+    from app.modules.identity.infrastructure.auth_verifiers import build_auth_verifier
+    from app.shared.config import Settings
+
+    settings = Settings(
+        app_env="test",
+        auth_mode="clerk",
+        clerk_jwks_url="https://example.clerk.accounts.dev/.well-known/jwks.json",
+        clerk_issuer="https://example.clerk.accounts.dev",
+        clerk_authorized_parties="http://localhost:3000",
+    )
+    first = build_auth_verifier(settings)
+    second = build_auth_verifier(settings)
+    assert first is second
+
+
+@pytest.mark.unit
 def test_guest_cookie_signer_signs_verifies_and_rejects_tampering() -> None:
     signer = GuestCookieSigner("super-secret-signing-key-at-least-32-chars")
     session_id = uuid4()

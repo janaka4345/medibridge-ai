@@ -11,6 +11,7 @@ from app.modules.identity.domain.models import (
     GuestSessionInfo,
     IdentityUser,
     Role,
+    RoleAuditAction,
     RoleAuditEntry,
 )
 from app.modules.identity.domain.rbac import validate_staff_role_transition
@@ -62,7 +63,7 @@ def _to_role_audit(row: RoleAuditLogORM) -> RoleAuditEntry:
         target_user_id=row.target_user_id,
         previous_role=Role(row.previous_role),
         new_role=Role(row.new_role),
-        action=row.action,
+        action=RoleAuditAction(row.action),
         reason=row.reason,
         created_at=row.created_at,
     )
@@ -71,10 +72,6 @@ def _to_role_audit(row: RoleAuditLogORM) -> RoleAuditEntry:
 class IdentityRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
-
-    async def get_user_by_id(self, user_id: UUID) -> IdentityUser | None:
-        row = await self._session.get(UserORM, user_id)
-        return _to_user(row) if row is not None else None
 
     async def get_user_by_clerk_id(self, clerk_user_id: str) -> IdentityUser | None:
         result = await self._session.execute(
@@ -148,7 +145,7 @@ class IdentityRepository:
             target_user_id=target_user_id,
             previous_role=previous_role.value,
             new_role=new_role.value,
-            action=action,
+            action=action.value,
             reason=reason,
             created_at=now,
         )
@@ -202,20 +199,6 @@ class IdentityRepository:
         )
         row = result.scalar_one_or_none()
         return _to_guest_session(row) if row is not None else None
-
-    async def mark_guest_session_transferred(
-        self,
-        *,
-        guest_session_id: UUID,
-        user_id: UUID,
-    ) -> GuestSessionInfo | None:
-        row = await self._session.get(GuestSessionORM, guest_session_id)
-        if row is None:
-            return None
-        row.transferred_to_user_id = user_id
-        await self._session.commit()
-        await self._session.refresh(row)
-        return _to_guest_session(row)
 
     async def record_consent(
         self,

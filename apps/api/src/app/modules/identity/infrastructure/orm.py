@@ -63,7 +63,10 @@ class RoleAuditLogORM(Base):
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     target_user_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+        PGUUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
     )
     previous_role: Mapped[str] = mapped_column(String(64), nullable=False)
     new_role: Mapped[str] = mapped_column(String(64), nullable=False)

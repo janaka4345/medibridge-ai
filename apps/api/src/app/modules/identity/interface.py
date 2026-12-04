@@ -21,6 +21,7 @@ from app.modules.identity.domain.models import (
     GuestSessionInfo,
     IdentityUser,
     Role,
+    RoleAuditAction,
     RoleAuditEntry,
 )
 from app.modules.identity.domain.rbac import assert_no_self_approval
@@ -31,6 +32,10 @@ from app.modules.identity.infrastructure.guest_purge import (
     register_guest_purge_hook,
     run_guest_purge_loop,
 )
+from app.modules.identity.infrastructure.hooks import (
+    clear_user_deactivated_hooks,
+    register_user_deactivated_hook,
+)
 from app.modules.identity.presentation.dependencies import (
     get_current_actor,
     get_current_user,
@@ -38,13 +43,7 @@ from app.modules.identity.presentation.dependencies import (
     require_patient_content_access,
     require_roles,
 )
-from app.modules.identity.presentation.routes import (
-    clear_user_deactivated_hooks,
-    register_user_deactivated_hook,
-)
-from app.modules.identity.presentation.routes import (
-    router as identity_router,
-)
+from app.modules.identity.presentation.routes import router as identity_router
 from app.shared.config import Settings
 
 
@@ -65,6 +64,7 @@ __all__ = [
     "IdentityDomainError",
     "IdentityUser",
     "Role",
+    "RoleAuditAction",
     "RoleAuditEntry",
     "RoleAuthorizationError",
     "RoleSeparationViolationError",

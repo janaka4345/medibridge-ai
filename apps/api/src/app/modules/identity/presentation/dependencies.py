@@ -119,10 +119,8 @@ async def require_active_consent(
     repo: Annotated[IdentityRepository, Depends(get_identity_repository)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ActorContext:
-    latest = await repo.get_latest_consent(
-        user_id=actor.user.id if actor.user is not None else None,
-        guest_session_id=actor.guest_session.id if actor.guest_session is not None else None,
-    )
+    user_id, guest_session_id = actor.subject_ids
+    latest = await repo.get_latest_consent(user_id=user_id, guest_session_id=guest_session_id)
     try:
         assert_active_consent(settings.active_consent_version, latest)
     except ConsentRequiredError as exc:

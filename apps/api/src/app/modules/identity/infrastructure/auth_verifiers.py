@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
 
 import jwt
@@ -10,6 +11,16 @@ from app.modules.identity.domain.errors import AuthenticationFailedError
 from app.shared.config import Settings
 
 ALLOWED_TEST_AUTH_ENVS: frozenset[str] = frozenset({"local", "test"})
+_JWKS_WELL_KNOWN_SUFFIX = "/.well-known/jwks.json"
+
+
+def _derive_issuer(jwks_url: str, explicit_issuer: str | None) -> str | None:
+    if explicit_issuer and explicit_issuer.strip():
+        return explicit_issuer.strip().rstrip("/")
+    cleaned_jwks = jwks_url.strip()
+    if cleaned_jwks.endswith(_JWKS_WELL_KNOWN_SUFFIX):
+        return cleaned_jwks[: -len(_JWKS_WELL_KNOWN_SUFFIX)].rstrip("/")
+    return None
 
 
 class ClerkJwksAuthVerifier:
@@ -24,7 +35,7 @@ class ClerkJwksAuthVerifier:
         jwk_client: Any | None = None,
     ) -> None:
         self._jwks_url = jwks_url
-        self._issuer = issuer or None
+        self._issuer = _derive_issuer(jwks_url, issuer)
         self._authorized_parties = tuple(p for p in authorized_parties if p)
         self._jwk_client = jwk_client or (
             PyJWKClient(jwks_url, cache_keys=True, lifespan=3600) if jwks_url else None
@@ -33,6 +44,10 @@ class ClerkJwksAuthVerifier:
     def _decode_token(self, token: str) -> dict[str, Any]:
         if self._jwk_client is None:
             raise AuthenticationFailedError("Clerk JWKS URL is not configured.")
+        if self._issuer is None:
+            raise AuthenticationFailedError("Clerk issuer (iss) is not configured.")
+        if not self._authorized_parties:
+            raise AuthenticationFailedError("Clerk authorized parties (azp) are not configured.")
 
         try:
             signing_key = self._jwk_client.get_signing_key_from_jwt(token)
@@ -42,16 +57,16 @@ class ClerkJwksAuthVerifier:
                 algorithms=["RS256"],
                 issuer=self._issuer,
                 options={
-                    "require": ["exp", "sub"],
+                    "require": ["exp", "sub", "iss"],
                     "verify_aud": False,
-                    "verify_iss": self._issuer is not None,
+                    "verify_iss": True,
                 },
             )
         except Exception as exc:
             raise AuthenticationFailedError("Invalid or expired authentication token.") from exc
 
         azp = decoded.get("azp")
-        if self._authorized_parties and azp not in self._authorized_parties:
+        if azp not in self._authorized_parties:
             raise AuthenticationFailedError("Token authorized party (azp) is not permitted.")
 
         sub = decoded.get("sub")
@@ -108,11 +123,29 @@ class TestHeaderAuthVerifier:
         return None
 
 
-def build_auth_verifier(settings: Settings) -> AuthVerifier:
-    if settings.auth_mode == "test":
-        return TestHeaderAuthVerifier(app_env=settings.app_env)
+@lru_cache(maxsize=8)
+def _cached_auth_verifier(
+    auth_mode: str,
+    app_env: str,
+    clerk_jwks_url: str,
+    clerk_issuer: str,
+    authorized_parties: tuple[str, ...],
+) -> AuthVerifier:
+    if auth_mode == "test":
+        return TestHeaderAuthVerifier(app_env=app_env)
     return ClerkJwksAuthVerifier(
-        jwks_url=settings.clerk_jwks_url,
-        issuer=settings.clerk_issuer or None,
-        authorized_parties=tuple(settings.clerk_authorized_party_list),
+        jwks_url=clerk_jwks_url,
+        issuer=clerk_issuer or None,
+        authorized_parties=authorized_parties,
+    )
+
+
+def build_auth_verifier(settings: Settings) -> AuthVerifier:
+    authorized_parties = tuple(settings.clerk_authorized_party_list or settings.cors_origin_list)
+    return _cached_auth_verifier(
+        settings.auth_mode,
+        settings.app_env,
+        settings.clerk_jwks_url,
+        settings.clerk_issuer,
+        authorized_parties,
     )

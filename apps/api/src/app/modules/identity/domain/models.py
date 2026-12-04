@@ -11,6 +11,11 @@ class Role(StrEnum):
     PLATFORM_OPERATOR = "platform_operator"
 
 
+class RoleAuditAction(StrEnum):
+    GRANT = "grant"
+    REVOKE = "revoke"
+
+
 STAFF_ROLES: frozenset[Role] = frozenset(
     {
         Role.CATALOG_ADMINISTRATOR,
@@ -78,7 +83,7 @@ class RoleAuditEntry:
     target_user_id: UUID
     previous_role: Role
     new_role: Role
-    action: str
+    action: RoleAuditAction
     reason: str
     created_at: datetime
 
@@ -99,3 +104,10 @@ class ActorContext:
     @property
     def is_anonymous(self) -> bool:
         return self.user is None and self.guest_session is None
+
+    @property
+    def subject_ids(self) -> tuple[UUID | None, UUID | None]:
+        return (
+            self.user.id if self.user is not None else None,
+            self.guest_session.id if self.guest_session is not None else None,
+        )

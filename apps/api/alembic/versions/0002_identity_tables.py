@@ -67,7 +67,7 @@ def upgrade() -> None:
             name="ck_role_audit_logs_action_valid",
         ),
         sa.ForeignKeyConstraint(["actor_user_id"], ["users.id"], ondelete="SET NULL"),
-        sa.ForeignKeyConstraint(["target_user_id"], ["users.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["target_user_id"], ["users.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_role_audit_logs_actor_user_id", "role_audit_logs", ["actor_user_id"])

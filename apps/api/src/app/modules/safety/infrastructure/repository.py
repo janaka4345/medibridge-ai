@@ -190,11 +190,14 @@ class SafetyRulesetRepository:
         await self._session.refresh(row)
         return _to_domain_ruleset(row)
 
-    async def get_ruleset(self, ruleset_id: UUID) -> ClinicalRulesetRecord:
+    async def _get_ruleset_row_or_raise(self, ruleset_id: UUID) -> ClinicalRulesetORM:
         row = await self._session.get(ClinicalRulesetORM, ruleset_id)
         if row is None:
             raise RulesetNotFoundError(f"Clinical Ruleset {ruleset_id} not found.")
-        return _to_domain_ruleset(row)
+        return row
+
+    async def get_ruleset(self, ruleset_id: UUID) -> ClinicalRulesetRecord:
+        return _to_domain_ruleset(await self._get_ruleset_row_or_raise(ruleset_id))
 
     async def list_rulesets(self) -> list[ClinicalRulesetRecord]:
         stmt = select(ClinicalRulesetORM).order_by(ClinicalRulesetORM.created_at.desc())
@@ -237,9 +240,7 @@ class SafetyRulesetRepository:
         actor_user_id: UUID,
         reason: str | None = None,
     ) -> ClinicalRulesetRecord:
-        row = await self._session.get(ClinicalRulesetORM, ruleset_id)
-        if row is None:
-            raise RulesetNotFoundError(f"Clinical Ruleset {ruleset_id} not found.")
+        row = await self._get_ruleset_row_or_raise(ruleset_id)
         current = RulesetStatus(row.status)
         assert_valid_ruleset_transition(current, RulesetStatus.IN_REVIEW)
 
@@ -267,9 +268,7 @@ class SafetyRulesetRepository:
         approved_by: UUID,
         reason: str | None = None,
     ) -> ClinicalRulesetRecord:
-        row = await self._session.get(ClinicalRulesetORM, ruleset_id)
-        if row is None:
-            raise RulesetNotFoundError(f"Clinical Ruleset {ruleset_id} not found.")
+        row = await self._get_ruleset_row_or_raise(ruleset_id)
         current = RulesetStatus(row.status)
         assert_valid_ruleset_transition(current, RulesetStatus.APPROVED)
         assert_distinct_clinical_reviewer(row.created_by, approved_by)
@@ -299,9 +298,7 @@ class SafetyRulesetRepository:
         actor_user_id: UUID,
         reason: str | None = None,
     ) -> ClinicalRulesetRecord:
-        row = await self._session.get(ClinicalRulesetORM, ruleset_id)
-        if row is None:
-            raise RulesetNotFoundError(f"Clinical Ruleset {ruleset_id} not found.")
+        row = await self._get_ruleset_row_or_raise(ruleset_id)
         current = RulesetStatus(row.status)
         assert_valid_ruleset_transition(current, RulesetStatus.ACTIVE)
 
@@ -346,10 +343,7 @@ class SafetyRulesetRepository:
         return _to_domain_ruleset(row)
 
     async def list_audit_logs(self, ruleset_id: UUID) -> list[ClinicalRulesetAuditEntry]:
-        # Verify ruleset exists
-        row = await self._session.get(ClinicalRulesetORM, ruleset_id)
-        if row is None:
-            raise RulesetNotFoundError(f"Clinical Ruleset {ruleset_id} not found.")
+        await self._get_ruleset_row_or_raise(ruleset_id)
         stmt = (
             select(ClinicalRulesetAuditLogORM)
             .where(ClinicalRulesetAuditLogORM.ruleset_id == ruleset_id)

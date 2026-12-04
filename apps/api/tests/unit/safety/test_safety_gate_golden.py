@@ -303,7 +303,9 @@ def test_pass2_not_and_lte_predicates() -> None:
 
 
 @pytest.mark.unit
-def test_fail_closed_when_ruleset_missing_draft_disallowed_or_evaluator_errors() -> None:
+def test_fail_closed_when_ruleset_missing_draft_disallowed_or_evaluator_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Missing ruleset
     res_none = evaluate_pass1_safety("mild skin rash", None)
     assert res_none.outcome == SafetyOutcome.EMERGENCY
@@ -328,6 +330,22 @@ def test_fail_closed_when_ruleset_missing_draft_disallowed_or_evaluator_errors()
     assert res_draft_ok.watermark_unreviewed is True
     assert res_draft_ok.unreviewed_notice is not None
     assert "not yet been reviewed" in res_draft_ok.unreviewed_notice
+
+    # Raising / malformed evaluator fails closed on both Pass 1 and Pass 2
+    def _boom(*_args: object, **_kwargs: object) -> bool:
+        raise RuntimeError("Simulated predicate failure")
+
+    monkeypatch.setattr("app.modules.safety.domain.evaluator._evaluate_predicate", _boom)
+    active_ruleset = _make_record(status=RulesetStatus.ACTIVE)
+    res_err_p1 = evaluate_pass1_safety("mild skin rash", active_ruleset)
+    assert res_err_p1.outcome == SafetyOutcome.EMERGENCY
+    assert res_err_p1.fail_closed is True
+    assert res_err_p1.escalation_copy == HARDCODED_EMERGENCY_FALLBACK_COPY
+
+    res_err_p2 = evaluate_pass2_safety(StructuredIntake(symptoms=("skin_rash",)), active_ruleset)
+    assert res_err_p2.outcome == SafetyOutcome.EMERGENCY
+    assert res_err_p2.fail_closed is True
+    assert res_err_p2.escalation_copy == HARDCODED_EMERGENCY_FALLBACK_COPY
 
 
 @pytest.mark.unit
@@ -368,16 +386,25 @@ def test_symptom_to_specialty_mapping_demographic_boosts_and_gp_fallback() -> No
     assert preg_res.matches[0].specialty_code == "obstetrics_gynaecology"
     assert preg_res.matches[0].boosted_by_demographics is True
 
+    # Exact tag matching prevents substring false positives ("routine_checkup" must not match "uti")
+    routine_res = map_symptoms_to_specialties(
+        StructuredIntake(age_band=AgeBand.ADULT_18_TO_64, symptoms=("routine_checkup",)),
+        ruleset,
+    )
+    assert not any(m.specialty_code == "urology" for m in routine_res.matches)
+    assert routine_res.matches[-1].specialty_code == "general_medicine"
+
 
 @pytest.mark.unit
 def test_prose_guardrail_scanner_blocks_diagnosis_prescriptions_and_hallucinations() -> None:
     allowed_id = uuid4()
     fake_id = uuid4()
 
-    # Grounded non-diagnostic prose passes
+    # Grounded non-diagnostic prose with benign "you have" phrasing passes
     clean = (
-        f"Based on your symptoms, you may consider consulting Dr. Nimali Perera ({allowed_id}) "
-        "in Dermatology or a General Physician."
+        f"Based on the symptoms you have described, you may consider consulting "
+        f"Dr. Nimali Perera ({allowed_id}) in Dermatology or a General Physician. "
+        "Please let me know if you have questions."
     )
     ok_res = scan_assistant_prose(
         clean,
@@ -387,6 +414,15 @@ def test_prose_guardrail_scanner_blocks_diagnosis_prescriptions_and_hallucinatio
     assert ok_res.passed is True
     assert ok_res.violations == ()
     assert ok_res.fallback_copy is None
+
+    # Hallucinated Prof. or initialed doctor name blocked
+    prof_res = scan_assistant_prose(
+        "Consider seeing Prof. Ghost Consultant or Dr. A. Fake.",
+        allowed_doctor_names=["Dr. Nimali Perera"],
+    )
+    assert prof_res.passed is False
+    assert "hallucinated_doctor_name:ghost consultant" in prof_res.violations
+    assert "hallucinated_doctor_name:a fake" in prof_res.violations
 
     # Diagnostic claim blocked
     diag_res = scan_assistant_prose("Based on your fever, you definitely have dengue fever.")
@@ -414,6 +450,7 @@ def test_prose_guardrail_scanner_blocks_diagnosis_prescriptions_and_hallucinatio
 def test_centralized_pii_redactor_and_log_sanitizer() -> None:
     raw = (
         "Patient: Kamal Perera, NIC 901234567V and new NIC 199512345678, "
+        "No. 42, Galle Road, Colombo 03, "
         "call +94 77 123 4567 or 011-234-5678, email kamal@example.lk. "
         "Emergency numbers 1990 and 1926 must remain visible."
     )
@@ -421,11 +458,13 @@ def test_centralized_pii_redactor_and_log_sanitizer() -> None:
     assert "Kamal Perera" not in redacted
     assert "901234567V" not in redacted
     assert "199512345678" not in redacted
+    assert "Galle Road" not in redacted
     assert "77 123 4567" not in redacted
     assert "011-234-5678" not in redacted
     assert "kamal@example.lk" not in redacted
     assert "[REDACTED_NAME]" in redacted
     assert "[REDACTED_NIC]" in redacted
+    assert "[REDACTED_ADDRESS]" in redacted
     assert "[REDACTED_PHONE]" in redacted
     assert "[REDACTED_EMAIL]" in redacted
     assert "1990" in redacted

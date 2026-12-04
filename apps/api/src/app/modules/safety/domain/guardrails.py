@@ -13,12 +13,15 @@ _DIAGNOSTIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "diagnostic_claim",
         re.compile(
-            r"\b(?:you\s+(?:definitely|certainly|clearly|likely|probably)?\s*have\s+"
-            r"(?:a|an)?\s*[a-z]{3,}"
+            r"\b(?:"
+            r"you\s+(?:definitely|certainly|clearly|likely|probably)\s+have\s+"
+            r"(?:a\s+|an\s+)?[a-z]{3,}"
             r"|you\s+are\s+suffering\s+from"
             r"|(?:my|your|the)\s+diagnosis\s+is"
             r"|this\s+is\s+(?:definitely|certainly|clearly)\s+(?:a\s+|an\s+)?[a-z]{3,}"
-            r"|diagnosed\s+with)\b",
+            r"|diagnosed\s+with"
+            r"|confirmed\s+diagnosis\s+of"
+            r")\b",
             flags=re.IGNORECASE,
         ),
     ),
@@ -48,8 +51,11 @@ _UUID_RE = re.compile(
     flags=re.IGNORECASE,
 )
 
-# Matches "Dr. First Last" or "Doctor First Last" (1 to 3 capitalized name tokens)
-_DOCTOR_MENTION_RE = re.compile(r"\b(?:Dr\.?|Doctor)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b")
+# Matches "Dr./Doctor/Prof./Professor" + optional initials (e.g. "A. B.") and 1-3 name tokens
+_DOCTOR_MENTION_RE = re.compile(
+    r"\b(?:Dr\.?|Doctor|Prof\.?|Professor)\s+"
+    r"((?:[A-Z]\.\s*){0,3}[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b"
+)
 
 
 def _normalize_doctor_name(name: str) -> str:

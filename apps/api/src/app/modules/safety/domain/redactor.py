@@ -18,6 +18,16 @@ _SL_PHONE_RE = re.compile(
     r"(?<!\w)(?:(?:\+|00)?94[\s.-]?(?:0)?[1-9]\d[\s.-]?\d{3}[\s.-]?\d{4}|0[1-9]\d[\s.-]?\d{3}[\s.-]?\d{4})(?!\w)"
 )
 
+# Sri Lankan street addresses (e.g., "No. 42, Galle Road, Colombo 03" or "Address: ...")
+_SL_ADDRESS_RE = re.compile(
+    r"(?:"
+    r"\b(?:No\.?\s*\d+[A-Za-z]?(?:/\d+[A-Za-z]?)?|\d+[A-Za-z]?/\d+[A-Za-z]?)\s*,?\s*"
+    r"[A-Za-z][A-Za-z\s.'-]{1,40}\b(?:Road|Rd|Street|St|Lane|Ln|Mawatha|Avenue|Ave|Place|Gardens)\b"
+    r"(?:,\s*[A-Za-z][A-Za-z\s0-9-]{1,30})?"
+    r"|\b(?i:address)\s*[:=-]\s*[^\n;]{5,80}"
+    r")"
+)
+
 # Explicit name patterns in free text / structured logs (case-insensitive label, capitalized name)
 _EXPLICIT_NAME_RE = re.compile(
     r"(\b(?:(?i:patient\s+name|full\s+name|name|patient)\s*[:=-]\s*|(?i:my\s+name\s+is)\s+))"
@@ -39,10 +49,11 @@ RAW_HEALTH_TEXT_KEYS: frozenset[str] = frozenset(
 
 
 def redact_pii(text: str) -> str:
-    """Strip Sri Lankan phone numbers, NICs, emails, and explicit names from text."""
+    """Strip Sri Lankan phone numbers, NICs, emails, addresses, and explicit names from text."""
     redacted = _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
     redacted = _SL_NIC_RE.sub("[REDACTED_NIC]", redacted)
     redacted = _SL_PHONE_RE.sub("[REDACTED_PHONE]", redacted)
+    redacted = _SL_ADDRESS_RE.sub("[REDACTED_ADDRESS]", redacted)
     redacted = _EXPLICIT_NAME_RE.sub(r"\1[REDACTED_NAME]", redacted)
     return redacted
 

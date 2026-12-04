@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass, field
+from uuid import UUID
 
 from app.modules.safety.domain.models import (
     AgeBand,
@@ -68,9 +70,22 @@ _OUTCOME_RANK: dict[SafetyOutcome, int] = {
 }
 
 
+@dataclass
+class _SpecialtyAccumulator:
+    specialty_id: UUID | None = None
+    weight: MappingWeight = MappingWeight.SECONDARY
+    mapping_ids: list[str] = field(default_factory=list)
+    boosted: bool = False
+
+
 def normalize_text(text: str) -> str:
     """Lowercase and collapse whitespace for deterministic lexical matching."""
     return " ".join(text.strip().lower().split())
+
+
+def _normalize_tag(tag: str) -> str:
+    """Canonicalize a symptom tag or phrase to underscore-delimited lowercase tokens."""
+    return "_".join(normalize_text(tag).replace("_", " ").split())
 
 
 def split_clauses(normalized_text: str) -> list[list[str]]:
@@ -121,21 +136,21 @@ def _match_phrase_any(
     clauses: Sequence[Sequence[str]],
     intake: StructuredIntake | None,
 ) -> bool:
+    normalized_symptoms = (
+        {_normalize_tag(s) for s in intake.symptoms} if intake is not None else set()
+    )
     for phrase in phrases:
         if clauses and matches_phrase_with_negation(clauses, phrase):
             return True
-        if intake is not None and intake.symptoms:
-            normalized_phrase = normalize_text(phrase)
-            for symptom in intake.symptoms:
-                if normalized_phrase == symptom or normalized_phrase in symptom:
-                    return True
+        if normalized_symptoms and _normalize_tag(phrase) in normalized_symptoms:
+            return True
     return False
 
 
 def _evaluate_field_in(spec_field: str, values: tuple[str, ...], intake: StructuredIntake) -> bool:
     if spec_field == "symptoms":
-        symptom_set = set(intake.symptoms)
-        return any(v in symptom_set or any(v in s for s in symptom_set) for v in values)
+        normalized_symptoms = {_normalize_tag(s) for s in intake.symptoms}
+        return any(_normalize_tag(v) in normalized_symptoms for v in values)
     raw_value = getattr(intake, spec_field)
     if raw_value is None:
         return False
@@ -148,8 +163,8 @@ def _evaluate_field_eq(
     intake: StructuredIntake,
 ) -> bool:
     if spec_field == "symptoms":
-        target_norm = normalize_text(str(target_value))
-        return target_norm in intake.symptoms
+        normalized_symptoms = {_normalize_tag(s) for s in intake.symptoms}
+        return _normalize_tag(str(target_value)) in normalized_symptoms
     if spec_field == "is_pregnant" and isinstance(target_value, bool):
         expected = PregnancyStatus.TRUE if target_value else PregnancyStatus.FALSE
         return intake.is_pregnant == expected
@@ -268,6 +283,32 @@ def _validate_ruleset_usable(
     return ruleset.status == RulesetStatus.DRAFT and allow_draft
 
 
+def _run_safety_pass(
+    *,
+    message: str,
+    intake: StructuredIntake | None,
+    ruleset: ClinicalRulesetRecord | None,
+    allowed_scopes: tuple[RulePassScope, ...],
+    allow_draft: bool,
+) -> SafetyEvaluationResult:
+    if not _validate_ruleset_usable(ruleset, allow_draft=allow_draft):
+        return _fail_closed_result(ruleset.version if ruleset is not None else None)
+    assert ruleset is not None
+
+    try:
+        normalized = normalize_text(message)
+        clauses = split_clauses(normalized) if normalized else []
+        matched: list[RedFlagRule] = []
+        for rule in ruleset.payload.red_flag_rules:
+            if rule.applies_to not in allowed_scopes:
+                continue
+            if _evaluate_predicate(rule.predicate, clauses, intake):
+                matched.append(rule)
+        return _resolve_matches(matched, ruleset)
+    except Exception:
+        return _fail_closed_result(ruleset.version)
+
+
 def evaluate_pass1_safety(
     message: str,
     ruleset: ClinicalRulesetRecord | None,
@@ -275,22 +316,13 @@ def evaluate_pass1_safety(
     allow_draft: bool = False,
 ) -> SafetyEvaluationResult:
     """Pass 1 pre-LLM lexical Safety Gate with 3-token same-clause negation window."""
-    if not _validate_ruleset_usable(ruleset, allow_draft=allow_draft):
-        return _fail_closed_result(ruleset.version if ruleset is not None else None)
-    assert ruleset is not None
-
-    try:
-        normalized = normalize_text(message)
-        clauses = split_clauses(normalized)
-        matched: list[RedFlagRule] = []
-        for rule in ruleset.payload.red_flag_rules:
-            if rule.applies_to not in (RulePassScope.PASS1_LEXICAL, RulePassScope.BOTH):
-                continue
-            if _evaluate_predicate(rule.predicate, clauses, None):
-                matched.append(rule)
-        return _resolve_matches(matched, ruleset)
-    except Exception:
-        return _fail_closed_result(ruleset.version)
+    return _run_safety_pass(
+        message=message,
+        intake=None,
+        ruleset=ruleset,
+        allowed_scopes=(RulePassScope.PASS1_LEXICAL, RulePassScope.BOTH),
+        allow_draft=allow_draft,
+    )
 
 
 def evaluate_pass2_safety(
@@ -301,22 +333,30 @@ def evaluate_pass2_safety(
     allow_draft: bool = False,
 ) -> SafetyEvaluationResult:
     """Pass 2 deterministic Safety Gate over typed Structured Intake predicates."""
-    if not _validate_ruleset_usable(ruleset, allow_draft=allow_draft):
-        return _fail_closed_result(ruleset.version if ruleset is not None else None)
-    assert ruleset is not None
+    return _run_safety_pass(
+        message=message,
+        intake=intake,
+        ruleset=ruleset,
+        allowed_scopes=(RulePassScope.PASS2_STRUCTURED, RulePassScope.BOTH),
+        allow_draft=allow_draft,
+    )
 
-    try:
-        normalized = normalize_text(message)
-        clauses = split_clauses(normalized) if normalized else []
-        matched: list[RedFlagRule] = []
-        for rule in ruleset.payload.red_flag_rules:
-            if rule.applies_to not in (RulePassScope.PASS2_STRUCTURED, RulePassScope.BOTH):
-                continue
-            if _evaluate_predicate(rule.predicate, clauses, intake):
-                matched.append(rule)
-        return _resolve_matches(matched, ruleset)
-    except Exception:
-        return _fail_closed_result(ruleset.version)
+
+def _apply_demographic_boost(
+    matched_by_code: dict[str, _SpecialtyAccumulator],
+    specialty_id_by_code: dict[str, UUID],
+    specialty_code: str,
+) -> None:
+    acc = matched_by_code.setdefault(
+        specialty_code,
+        _SpecialtyAccumulator(
+            specialty_id=specialty_id_by_code.get(specialty_code),
+            weight=MappingWeight.PRIMARY,
+            boosted=True,
+        ),
+    )
+    acc.weight = MappingWeight.PRIMARY
+    acc.boosted = True
 
 
 def map_symptoms_to_specialties(
@@ -327,80 +367,48 @@ def map_symptoms_to_specialties(
 ) -> SpecialtyNavigationResult:
     """Deterministic symptom-to-specialty mapping with demographic boosts and GP fallback."""
     clauses = split_clauses(normalize_text(message)) if message else []
-    symptom_set = set(intake.symptoms)
+    normalized_symptoms = {_normalize_tag(s) for s in intake.symptoms}
 
-    matched_by_code: dict[str, dict[str, object]] = {}
-    specialty_id_by_code: dict[str, object] = {}
+    matched_by_code: dict[str, _SpecialtyAccumulator] = {}
+    specialty_id_by_code: dict[str, UUID] = {}
 
     for mapping in ruleset.payload.symptom_specialty_mappings:
         if mapping.specialty_id is not None:
             specialty_id_by_code[mapping.specialty_code] = mapping.specialty_id
 
         phrase_hit = any(matches_phrase_with_negation(clauses, p) for p in mapping.phrases)
-        tag_hit = any(
-            tag in symptom_set or any(tag in s for s in symptom_set) for tag in mapping.symptom_tags
-        )
-        symptom_phrase_hit = any(
-            p in symptom_set or any(p in s for s in symptom_set) for p in mapping.phrases
-        )
+        tag_hit = any(_normalize_tag(tag) in normalized_symptoms for tag in mapping.symptom_tags)
+        symptom_phrase_hit = any(_normalize_tag(p) in normalized_symptoms for p in mapping.phrases)
         if not (phrase_hit or tag_hit or symptom_phrase_hit):
             continue
 
-        entry = matched_by_code.setdefault(
+        acc = matched_by_code.setdefault(
             mapping.specialty_code,
-            {
-                "specialty_id": mapping.specialty_id,
-                "weight": mapping.weight,
-                "mapping_ids": [],
-                "boosted": False,
-            },
+            _SpecialtyAccumulator(specialty_id=mapping.specialty_id, weight=mapping.weight),
         )
-        mapping_ids: list[str] = entry["mapping_ids"]  # type: ignore[assignment]
-        mapping_ids.append(mapping.mapping_id)
+        acc.mapping_ids.append(mapping.mapping_id)
         if mapping.weight == MappingWeight.PRIMARY:
-            entry["weight"] = MappingWeight.PRIMARY
-        if entry["specialty_id"] is None and mapping.specialty_id is not None:
-            entry["specialty_id"] = mapping.specialty_id
+            acc.weight = MappingWeight.PRIMARY
+        if acc.specialty_id is None and mapping.specialty_id is not None:
+            acc.specialty_id = mapping.specialty_id
 
-    # Deterministic demographic boosts
     if intake.age_band in (AgeBand.INFANT_UNDER_1, AgeBand.CHILD_1_TO_12):
-        entry = matched_by_code.setdefault(
-            "paediatrics",
-            {
-                "specialty_id": specialty_id_by_code.get("paediatrics"),
-                "weight": MappingWeight.PRIMARY,
-                "mapping_ids": [],
-                "boosted": True,
-            },
-        )
-        entry["weight"] = MappingWeight.PRIMARY
-        entry["boosted"] = True
+        _apply_demographic_boost(matched_by_code, specialty_id_by_code, "paediatrics")
 
     if intake.is_pregnant == PregnancyStatus.TRUE:
-        entry = matched_by_code.setdefault(
-            "obstetrics_gynaecology",
-            {
-                "specialty_id": specialty_id_by_code.get("obstetrics_gynaecology"),
-                "weight": MappingWeight.PRIMARY,
-                "mapping_ids": [],
-                "boosted": True,
-            },
-        )
-        entry["weight"] = MappingWeight.PRIMARY
-        entry["boosted"] = True
+        _apply_demographic_boost(matched_by_code, specialty_id_by_code, "obstetrics_gynaecology")
 
-    matches: list[SpecialtyMatch] = []
-    for code, entry in matched_by_code.items():
-        matches.append(
-            SpecialtyMatch(
-                specialty_code=code,
-                specialty_id=entry["specialty_id"],  # type: ignore[arg-type]
-                weight=entry["weight"],  # type: ignore[arg-type]
-                matched_mapping_ids=tuple(entry["mapping_ids"]),  # type: ignore[arg-type]
-                boosted_by_demographics=bool(entry["boosted"]),
-                is_fallback=False,
-            )
+    matches = [
+        SpecialtyMatch(
+            specialty_code=code,
+            specialty_id=acc.specialty_id,
+            weight=acc.weight,
+            matched_mapping_ids=tuple(acc.mapping_ids),
+            boosted_by_demographics=acc.boosted,
+            is_fallback=False,
         )
+        for code, acc in matched_by_code.items()
+    ]
 
     matches.sort(
         key=lambda m: (
@@ -416,7 +424,7 @@ def map_symptoms_to_specialties(
         matches.append(
             SpecialtyMatch(
                 specialty_code="general_medicine",
-                specialty_id=specialty_id_by_code.get("general_medicine"),  # type: ignore[arg-type]
+                specialty_id=specialty_id_by_code.get("general_medicine"),
                 weight=MappingWeight.SECONDARY,
                 matched_mapping_ids=(),
                 boosted_by_demographics=False,

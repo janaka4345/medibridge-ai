@@ -1,3 +1,5 @@
+<!-- Base branch MUST be `main`. Never open PRs targeting another feature branch. -->
+
 ## Summary
 
 <!-- Smallest diagram, diff-sketch, call tree, component tree, or file tree that makes the change clear. Use GLOSSARY.md domain terms. -->

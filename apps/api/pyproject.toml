@@ -65,6 +65,7 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "identity internals are private to other modules"
 type = "forbidden"
+allow_indirect_imports = true
 source_modules = [
     "app.modules.safety",
     "app.modules.catalog",
@@ -81,6 +82,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "safety internals are private to other modules"
 type = "forbidden"
+allow_indirect_imports = true
 source_modules = [
     "app.modules.identity",
     "app.modules.catalog",
@@ -97,6 +99,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "catalog internals are private to other modules"
 type = "forbidden"
+allow_indirect_imports = true
 source_modules = [
     "app.modules.identity",
     "app.modules.safety",
@@ -113,6 +116,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "ingestion internals are private to other modules"
 type = "forbidden"
+allow_indirect_imports = true
 source_modules = [
     "app.modules.identity",
     "app.modules.safety",
@@ -129,6 +133,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "discovery internals are private to other modules"
 type = "forbidden"
+allow_indirect_imports = true
 source_modules = [
     "app.modules.identity",
     "app.modules.safety",

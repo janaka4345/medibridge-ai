@@ -26,7 +26,7 @@ export function onConsentRequired(listener: () => void): () => void {
   }
 }
 
-export function notifyConsentRequired(): void {
+function notifyConsentRequired(): void {
   for (const listener of consentRequiredListeners) {
     listener()
   }

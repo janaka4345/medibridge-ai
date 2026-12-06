@@ -34,8 +34,8 @@ async def purge_expired_guest_sessions(
     """Purge 24h-expired Guest Sessions under a Postgres advisory lock."""
     active_hooks = list(_guest_purge_hooks) if hooks is None else list(hooks)
 
-    async with session_factory() as session:
-        lock_result = await session.execute(
+    async with session_factory() as lock_session:
+        lock_result = await lock_session.execute(
             text("SELECT pg_try_advisory_lock(:lock_key)"),
             {"lock_key": GUEST_PURGE_ADVISORY_LOCK_KEY},
         )
@@ -45,22 +45,26 @@ async def purge_expired_guest_sessions(
             return 0
 
         try:
-            repo = IdentityRepository(session)
-            expired_ids = await repo.find_expired_guest_session_ids(now=now or datetime.now(UTC))
-            if not expired_ids:
-                return 0
+            async with session_factory() as session:
+                try:
+                    repo = IdentityRepository(session)
+                    expired_ids = await repo.find_expired_guest_session_ids(
+                        now=now or datetime.now(UTC)
+                    )
+                    if not expired_ids:
+                        return 0
 
-            for hook in active_hooks:
-                await hook(expired_ids)
+                    for hook in active_hooks:
+                        await hook(expired_ids)
 
-            deleted_count = await repo.delete_guest_sessions(expired_ids)
-            logger.info("Purged %d expired guest sessions.", deleted_count)
-            return deleted_count
-        except Exception:
-            await session.rollback()
-            raise
+                    deleted_count = await repo.delete_guest_sessions(expired_ids)
+                    logger.info("Purged %d expired guest sessions.", deleted_count)
+                    return deleted_count
+                except Exception:
+                    await session.rollback()
+                    raise
         finally:
-            await session.execute(
+            await lock_session.execute(
                 text("SELECT pg_advisory_unlock(:lock_key)"),
                 {"lock_key": GUEST_PURGE_ADVISORY_LOCK_KEY},
             )

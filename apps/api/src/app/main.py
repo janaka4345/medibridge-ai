@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.modules.catalog.interface import catalog_router
+from app.modules.discovery.interface import register_discovery_guest_purge_hook
 from app.modules.identity.interface import (
     identity_router,
     run_guest_purge_loop,
@@ -29,6 +30,10 @@ from app.shared.runtime_config import router as runtime_config_router
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     configure_logging(pii_redactor=redact_pii)
     settings = get_settings()
+    register_discovery_guest_purge_hook(
+        get_async_sessionmaker(),
+        database_url=settings.database_url,
+    )
     purge_task: asyncio.Task[None] | None = None
     if settings.app_env != "test" and settings.guest_purge_interval_seconds > 0:
         purge_task = asyncio.create_task(

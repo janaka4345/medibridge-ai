@@ -1,6 +1,5 @@
 """Public facade for the identity module (ADR-0001)."""
 
-from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +23,7 @@ from app.modules.identity.domain.models import (
     ConsentRecordInfo,
     ConsentStatus,
     GuestSessionInfo,
+    GuestTransferClaimStatus,
     IdentityUser,
     Role,
     RoleAuditAction,
@@ -104,17 +104,13 @@ async def claim_guest_session_for_transfer(
     session_id: UUID,
     token_hash: str,
     target_user_id: UUID,
-) -> tuple[
-    Literal["claimed", "not_found", "expired", "already_transferred"],
-    GuestSessionInfo | None,
-]:
+) -> tuple[GuestTransferClaimStatus, GuestSessionInfo | None]:
     """Lock and claim an unexpired GuestSession for atomic ownership transfer (no commit)."""
-    status_str, info = await IdentityRepository(session).claim_guest_session_for_transfer(
+    return await IdentityRepository(session).claim_guest_session_for_transfer(
         session_id=session_id,
         token_hash=token_hash,
         target_user_id=target_user_id,
     )
-    return status_str, info  # type: ignore[return-value]
 
 
 __all__ = [
@@ -127,6 +123,7 @@ __all__ = [
     "ContentIsolationViolationError",
     "GuestSessionInfo",
     "GuestThreadPurgeHook",
+    "GuestTransferClaimStatus",
     "IdentityDomainError",
     "IdentityUser",
     "Role",

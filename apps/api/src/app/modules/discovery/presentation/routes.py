@@ -34,7 +34,6 @@ from app.modules.discovery.domain.models import (
     TurnBounds,
     UserModeStr,
 )
-from app.modules.discovery.domain.xml_isolation import generate_uuid7
 from app.modules.discovery.gateways import CatalogInterfaceGateway, SafetyInterfaceGateway
 from app.modules.discovery.infrastructure.checkpointer import open_discovery_checkpointer
 from app.modules.discovery.infrastructure.openai_provider import build_model_provider
@@ -147,8 +146,9 @@ async def _enforce_rate_limit(
     actor: ActorContext,
     request: Request,
 ) -> JSONResponse | None:
-    user_mode: UserModeStr = "patient" if actor.user is not None else "guest"
-    subject_id = str(actor.user.id if actor.user is not None else actor.guest_session.id)  # type: ignore[union-attr]
+    user_id, guest_session_id = actor.subject_ids
+    user_mode: UserModeStr = "patient" if user_id is not None else "guest"
+    subject_id = str(user_id if user_id is not None else guest_session_id)
     client_ip = _client_ip_from_request(request) if user_mode == "guest" else None
     result = await limiter.check_and_consume(
         user_mode=user_mode,
@@ -171,18 +171,6 @@ async def _enforce_rate_limit(
 # ------------------------------------------------------------------
 # Request & Response Schemas
 # ------------------------------------------------------------------
-
-
-class ThreadCreateRequest(BaseModel):
-    title: str | None = Field(default=None, max_length=255)
-
-
-class ThreadCreateResponse(BaseModel):
-    id: UUID
-    title: str | None
-    expiresAt: datetime | None
-    createdAt: datetime
-    updatedAt: datetime
 
 
 class ThreadSummaryResponse(BaseModel):
@@ -255,34 +243,46 @@ class DiscoveryMessageRequest(BaseModel):
 
 
 class IntakeEditRequest(BaseModel):
-    """Inline Structured Intake edit payload (accepts both snake_case and camelCase keys)."""
+    """Partial inline Structured Intake edit payload (accepts snake_case and camelCase keys)."""
 
     model_config = ConfigDict(populate_by_name=True)
 
-    age_band: AgeBandStr = Field(default="unknown", alias="ageBand")
-    severity: SeverityStr = "unknown"
-    onset: OnsetStr = "unknown"
+    age_band: AgeBandStr | None = Field(default=None, alias="ageBand")
+    severity: SeverityStr | None = None
+    onset: OnsetStr | None = None
     duration_hours: float | None = Field(default=None, ge=0.0, alias="durationHours")
-    is_pregnant: PregnancyStr = Field(default="unknown", alias="isPregnant")
-    symptoms: list[str] = Field(default_factory=list)
+    is_pregnant: PregnancyStr | None = Field(default=None, alias="isPregnant")
+    symptoms: list[str] | None = None
     district: str | None = None
     city: str | None = None
     day_of_week: int | None = Field(default=None, ge=0, le=6, alias="dayOfWeek")
-    verified_only: bool = Field(default=False, alias="verifiedOnly")
+    verified_only: bool | None = Field(default=None, alias="verifiedOnly")
 
-    def to_discovery_intake(self) -> DiscoveryIntake:
-        return DiscoveryIntake(
-            age_band=self.age_band,
-            severity=self.severity,
-            onset=self.onset,
-            duration_hours=self.duration_hours,
-            is_pregnant=self.is_pregnant,
-            symptoms=tuple(self.symptoms),
-            district=self.district,
-            city=self.city,
-            day_of_week=self.day_of_week,
-            verified_only=self.verified_only,
-        )
+    def apply_to(self, base: DiscoveryIntake) -> DiscoveryIntake:
+        """Apply only explicitly supplied fields onto the thread's existing intake."""
+        updates: dict[str, Any] = {}
+        fields_set = self.model_fields_set
+        if "age_band" in fields_set and self.age_band is not None:
+            updates["age_band"] = self.age_band
+        if "severity" in fields_set and self.severity is not None:
+            updates["severity"] = self.severity
+        if "onset" in fields_set and self.onset is not None:
+            updates["onset"] = self.onset
+        if "duration_hours" in fields_set:
+            updates["duration_hours"] = self.duration_hours
+        if "is_pregnant" in fields_set and self.is_pregnant is not None:
+            updates["is_pregnant"] = self.is_pregnant
+        if "symptoms" in fields_set and self.symptoms is not None:
+            updates["symptoms"] = tuple(self.symptoms)
+        if "district" in fields_set:
+            updates["district"] = self.district
+        if "city" in fields_set:
+            updates["city"] = self.city
+        if "day_of_week" in fields_set:
+            updates["day_of_week"] = self.day_of_week
+        if "verified_only" in fields_set and self.verified_only is not None:
+            updates["verified_only"] = self.verified_only
+        return DiscoveryIntake.model_validate({**base.model_dump(mode="python"), **updates})
 
 
 class SaveDoctorRequest(BaseModel):
@@ -441,37 +441,8 @@ async def _build_turn_stream_response(
 
 
 # ------------------------------------------------------------------
-# Thread Creation & AI SDK v1 SSE Streaming Endpoints
+# AI SDK v1 SSE Streaming Endpoints
 # ------------------------------------------------------------------
-
-
-@router.post(
-    "/threads",
-    response_model=ThreadCreateResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_discovery_thread(
-    payload: ThreadCreateRequest | None = None,
-    actor: ActorContext = Depends(require_patient_content_access),  # noqa: B008
-    repo: DiscoveryRepository = Depends(get_discovery_repository),  # noqa: B008
-) -> ThreadCreateResponse:
-    user_id, guest_session_id = actor.subject_ids
-    expires_at = actor.guest_session.expires_at if actor.guest_session is not None else None
-    title = payload.title if payload is not None else None
-    thread = await repo.create_thread(
-        thread_id=generate_uuid7(),
-        user_id=user_id,
-        guest_session_id=guest_session_id,
-        expires_at=expires_at,
-        title=title,
-    )
-    return ThreadCreateResponse(
-        id=thread.id,
-        title=thread.title,
-        expiresAt=thread.expires_at,
-        createdAt=thread.created_at,
-        updatedAt=thread.updated_at,
-    )
 
 
 @router.post("/threads/{thread_id}/messages")
@@ -550,7 +521,14 @@ async def stream_intake_edit(
     if thread is None:
         raise NotFoundError("Discovery thread not found.")
 
-    edited_intake = payload.to_discovery_intake()
+    latest_turn = await repo.get_latest_turn(thread.id)
+    base_intake = DiscoveryIntake()
+    if latest_turn is not None and isinstance(latest_turn.intake_payload, dict):
+        raw_intake = latest_turn.intake_payload.get("intake")
+        if isinstance(raw_intake, dict):
+            base_intake = DiscoveryIntake.model_validate(raw_intake)
+
+    edited_intake = payload.apply_to(base_intake)
     return await _build_turn_stream_response(
         thread_id=thread.id,
         actor=actor,

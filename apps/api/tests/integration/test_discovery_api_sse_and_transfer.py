@@ -164,7 +164,19 @@ async def test_sse_streaming_428_consent_intake_edit_escalation_and_history() ->
         shortlist_card = next(e["data"] for e in events if e["type"] == "data-shortlist")
         assert len(shortlist_card["doctors"]) > 0
 
-        # 3. Inline Structured Intake edit re-enters at pass2_safety_gate and escalates on red flag
+        # 3a. Partial inline intake edit preserves existing symptoms while updating district
+        partial_edit_resp = await client.patch(
+            f"/api/discovery/threads/{thread_id}/intake",
+            headers=headers,
+            json={"district": "Kandy"},
+        )
+        assert partial_edit_resp.status_code == 200
+        partial_events = _parse_sse_body(partial_edit_resp.text)
+        partial_intake = next(e["data"] for e in partial_events if e["type"] == "data-intake")
+        assert partial_intake["intake"]["district"] == "Kandy"
+        assert "skin_rash" in partial_intake["intake"]["symptoms"]
+
+        # 3b. Inline Structured Intake edit re-enters at pass2_safety_gate and escalates on red flag
         edit_resp = await client.patch(
             f"/api/discovery/threads/{thread_id}/intake",
             headers=headers,
@@ -186,24 +198,27 @@ async def test_sse_streaming_428_consent_intake_edit_escalation_and_history() ->
         assert edit_safety["outcome"] == "emergency"
         assert edit_safety["hotline"] == "1990"
 
-        # 4. Signed-in Patient history lists thread and reloads both persisted discovery_turns
+        # 4. Signed-in Patient history lists thread and reloads all persisted discovery_turns
         list_resp = await client.get("/api/discovery/threads", headers=headers)
         assert list_resp.status_code == 200
         listed = list_resp.json()["items"]
         assert len(listed) == 1
         assert listed[0]["id"] == thread_id
-        assert listed[0]["turnCount"] == 2
+        assert listed[0]["turnCount"] == 3
         assert listed[0]["lastSafetyOutcome"] == "emergency"
 
         detail_resp = await client.get(f"/api/discovery/threads/{thread_id}", headers=headers)
         assert detail_resp.status_code == 200
         detail = detail_resp.json()
-        assert len(detail["turns"]) == 2
+        assert len(detail["turns"]) == 3
         assert detail["turns"][0]["entryMode"] == "message"
         assert detail["turns"][0]["shortlist"] is not None
         assert detail["turns"][1]["entryMode"] == "intake_edit"
-        assert detail["turns"][1]["safety"]["outcome"] == "emergency"
-        assert detail["turns"][1]["shortlist"] is None
+        assert detail["turns"][1]["intake"]["intake"]["district"] == "Kandy"
+        assert "skin_rash" in detail["turns"][1]["intake"]["intake"]["symptoms"]
+        assert detail["turns"][2]["entryMode"] == "intake_edit"
+        assert detail["turns"][2]["safety"]["outcome"] == "emergency"
+        assert detail["turns"][2]["shortlist"] is None
 
         # 5. Saved Doctors CRUD for signed-in Patient
         save_resp = await client.post(

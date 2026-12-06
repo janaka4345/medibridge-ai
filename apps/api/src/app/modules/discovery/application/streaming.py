@@ -13,7 +13,10 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
-from app.modules.discovery.application.graph import build_turn_input
+from app.modules.discovery.application.graph import (
+    build_turn_input,
+    build_turn_result_from_state,
+)
 from app.modules.discovery.domain.models import (
     DegradedCardPayload,
     DiscoveryIntake,
@@ -58,6 +61,27 @@ def _status_event(stage: str, label: str) -> str:
     )
 
 
+def _intake_card_event(
+    part_id: str,
+    intake_raw: Any,
+    *,
+    clarification_turns_used: int,
+) -> str:
+    intake = DiscoveryIntake.model_validate(intake_raw)
+    intake_card = IntakeCardPayload(
+        intake=intake,
+        editable=True,
+        clarification_turns_used=clarification_turns_used,
+    )
+    return format_sse_event(
+        {
+            "type": "data-intake",
+            "id": part_id,
+            "data": intake_card.model_dump(mode="json"),
+        }
+    )
+
+
 def _chunk_text(text: str, chunk_size: int) -> list[str]:
     if not text:
         return []
@@ -77,48 +101,17 @@ def _chunk_text(text: str, chunk_size: int) -> list[str]:
     return chunks
 
 
-def _build_turn_result(thread_id: str, state: dict[str, Any]) -> DiscoveryTurnResult:
-    safety_raw = state.get("safety")
-    safety = (
-        SafetyCardPayload.model_validate(safety_raw)
-        if safety_raw is not None
-        else SafetyCardPayload(outcome="routine")
-    )
-    intake_raw = state.get("intake")
-    intake = DiscoveryIntake.model_validate(intake_raw) if intake_raw else DiscoveryIntake()
-    specialties_raw = state.get("specialties")
-    specialties = (
-        SpecialtiesCardPayload.model_validate(specialties_raw)
-        if specialties_raw is not None
-        else None
-    )
-    shortlist_raw = state.get("shortlist")
-    shortlist = (
-        ShortlistCardPayload.model_validate(shortlist_raw) if shortlist_raw is not None else None
-    )
-    degraded_raw = state.get("degraded")
-    degraded = (
-        DegradedCardPayload.model_validate(degraded_raw) if degraded_raw is not None else None
-    )
-
-    return DiscoveryTurnResult(
-        thread_id=thread_id,
-        safety=safety,
-        intake=intake,
-        specialties=specialties,
-        shortlist=shortlist,
-        degraded=degraded,
-        assistant_text=str(state.get("assistant_text") or ""),
-        trajectory_nodes=tuple(state.get("trajectory_nodes") or ()),
-        clarification_turns_used=int(state.get("clarification_turns_used", 0)),
-        awaiting_clarification=bool(state.get("awaiting_clarification", False)),
-        llm_calls_used=int(state.get("llm_calls_used", 0)),
-        guardrail_passed=bool(state.get("guardrail_passed", False)),
-        guardrail_retried=bool(state.get("guardrail_retried", False)),
-        guardrail_violations=tuple(state.get("guardrail_violations") or ()),
-        ruleset_version=state.get("ruleset_version"),
-        degraded_reason=state.get("degraded_reason"),
-    )
+async def _read_checkpoint_values(compiled_graph: Any, config: dict[str, Any]) -> dict[str, Any]:
+    """Read current checkpointed state values if the graph has a checkpointer attached."""
+    aget_state = getattr(compiled_graph, "aget_state", None)
+    if aget_state is None:
+        return {}
+    try:
+        snapshot = await aget_state(config)
+    except Exception:
+        return {}
+    values = getattr(snapshot, "values", None)
+    return dict(values) if isinstance(values, dict) else {}
 
 
 async def stream_discovery_turn(
@@ -161,7 +154,10 @@ async def stream_discovery_turn(
         "metadata": {"thread_id": thread_id, **(run_metadata or {})},
     }
 
-    accumulated: dict[str, Any] = dict(turn_input)
+    # Seed accumulated state with existing checkpointed memory so unchanged keys
+    # (e.g., clarification_turns_used, prior intake) are preserved during SSE emission.
+    prior_state = await _read_checkpoint_values(compiled_graph, config)
+    accumulated: dict[str, Any] = {**prior_state, **turn_input}
     last_emitted_safety_json: str | None = None
     degraded_emitted = False
 
@@ -210,20 +206,12 @@ async def stream_discovery_turn(
                             }
                         )
                     elif update.get("intake") is not None:
-                        intake = DiscoveryIntake.model_validate(update["intake"])
-                        intake_card = IntakeCardPayload(
-                            intake=intake,
-                            editable=True,
+                        yield _intake_card_event(
+                            intake_part_id,
+                            update["intake"],
                             clarification_turns_used=int(
                                 accumulated.get("clarification_turns_used", 0)
                             ),
-                        )
-                        yield format_sse_event(
-                            {
-                                "type": "data-intake",
-                                "id": intake_part_id,
-                                "data": intake_card.model_dump(mode="json"),
-                            }
                         )
 
                 elif node_name == "pass2_safety_gate":
@@ -241,20 +229,12 @@ async def stream_discovery_turn(
                                 }
                             )
                         if entry_mode == "intake_edit" and update.get("intake") is not None:
-                            intake = DiscoveryIntake.model_validate(update["intake"])
-                            intake_card = IntakeCardPayload(
-                                intake=intake,
-                                editable=True,
+                            yield _intake_card_event(
+                                intake_part_id,
+                                update["intake"],
                                 clarification_turns_used=int(
                                     accumulated.get("clarification_turns_used", 0)
                                 ),
-                            )
-                            yield format_sse_event(
-                                {
-                                    "type": "data-intake",
-                                    "id": intake_part_id,
-                                    "data": intake_card.model_dump(mode="json"),
-                                }
                             )
                         if safety.outcome != "emergency":
                             needs_clar = bool(accumulated.get("needs_clarification", False))
@@ -309,7 +289,8 @@ async def stream_discovery_turn(
                             }
                         )
 
-        result = _build_turn_result(thread_id, accumulated)
+        final_state = await _read_checkpoint_values(compiled_graph, config) or accumulated
+        result = build_turn_result_from_state(thread_id, final_state)
         if on_complete is not None:
             await on_complete(result)
 

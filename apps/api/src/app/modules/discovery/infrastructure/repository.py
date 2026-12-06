@@ -168,6 +168,15 @@ class DiscoveryRepository:
         )
         return list(result.scalars().all())
 
+    async def get_latest_turn(self, thread_id: UUID) -> DiscoveryTurnORM | None:
+        result = await self._session.execute(
+            select(DiscoveryTurnORM)
+            .where(DiscoveryTurnORM.thread_id == thread_id)
+            .order_by(DiscoveryTurnORM.turn_index.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
     async def record_turn(
         self,
         *,

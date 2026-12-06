@@ -1,7 +1,10 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
+
+GuestTransferClaimStatus = Literal["claimed", "not_found", "expired", "already_transferred"]
 
 
 class Role(StrEnum):

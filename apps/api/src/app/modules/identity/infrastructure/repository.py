@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.identity.domain.models import (
     ConsentRecordInfo,
     GuestSessionInfo,
+    GuestTransferClaimStatus,
     IdentityUser,
     Role,
     RoleAuditAction,
@@ -299,7 +300,7 @@ class IdentityRepository:
         token_hash: str,
         target_user_id: UUID,
         now: datetime | None = None,
-    ) -> tuple[str, GuestSessionInfo | None]:
+    ) -> tuple[GuestTransferClaimStatus, GuestSessionInfo | None]:
         """Lock and claim an unexpired, untransferred GuestSession within the caller's transaction.
 
         Does NOT commit so the caller can atomically transfer owned resources before committing.

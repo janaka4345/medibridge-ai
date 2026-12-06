@@ -1,0 +1,129 @@
+"""Unit tests for LangSmith Phase-1 tracing seam, PII redaction, and OpenAIModelProvider."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.modules.discovery.domain.xml_isolation import generate_uuid7
+from app.modules.discovery.infrastructure.fake_provider import FakeModelProvider
+from app.modules.discovery.infrastructure.openai_provider import (
+    OpenAIModelProvider,
+    build_model_provider,
+)
+from app.modules.discovery.infrastructure.tracing import (
+    build_agent_address,
+    build_langsmith_anonymizer,
+    build_trace_metadata,
+    should_enable_tracing,
+)
+from app.modules.safety.interface import redact_pii, sanitize_telemetry_payload
+from app.shared.config import Settings
+
+
+@pytest.mark.unit
+def test_langsmith_guest_tracing_disabled_in_production_and_staging() -> None:
+    prod_settings = Settings(app_env="production", langsmith_tracing=True)
+    staging_settings = Settings(app_env="staging", langsmith_tracing=True)
+    dev_settings = Settings(app_env="dev", langsmith_tracing=True)
+    local_settings = Settings(app_env="local", langsmith_tracing=True)
+    disabled_settings = Settings(app_env="dev", langsmith_tracing=False)
+
+    # Guest tracing MUST be off outside local/dev
+    assert should_enable_tracing(prod_settings, user_mode="guest") is False
+    assert should_enable_tracing(staging_settings, user_mode="guest") is False
+    assert should_enable_tracing(dev_settings, user_mode="guest") is True
+    assert should_enable_tracing(local_settings, user_mode="guest") is True
+
+    # Signed-in patients follow LANGSMITH_TRACING
+    assert should_enable_tracing(prod_settings, user_mode="patient") is True
+    assert should_enable_tracing(disabled_settings, user_mode="patient") is False
+
+
+@pytest.mark.unit
+def test_langsmith_anonymizer_redacts_pii_and_strips_raw_symptom_text() -> None:
+    anonymizer = build_langsmith_anonymizer(
+        pii_redactor=redact_pii,
+        payload_sanitizer=sanitize_telemetry_payload,
+    )
+
+    payload = {
+        "user_message": "My chest hurts terribly",
+        "patient_message": "Raw symptom text that must not leave process",
+        "summary": (
+            "Patient Name: Kamal Perera, NIC 921234567V, phone +94 77 123 4567, "
+            "email kamal@example.lk, Address: No. 42, Galle Road, Colombo 03"
+        ),
+        "nested": {
+            "contact": "Call 071-234-5678 or 1990 for emergency",
+            "raw_message": "Sensitive free text",
+        },
+    }
+
+    redacted = anonymizer(payload)
+
+    assert "user_message" not in redacted
+    assert "patient_message" not in redacted
+    assert "raw_message" not in redacted["nested"]
+    assert "Kamal Perera" not in redacted["summary"]
+    assert "921234567V" not in redacted["summary"]
+    assert "77 123 4567" not in redacted["summary"]
+    assert "kamal@example.lk" not in redacted["summary"]
+    assert "Galle Road" not in redacted["summary"]
+    assert "[REDACTED_NIC]" in redacted["summary"]
+    assert "[REDACTED_EMAIL]" in redacted["summary"]
+    assert "[REDACTED_PHONE]" in redacted["summary"]
+    # Emergency shortcode 1990 must be preserved
+    assert "1990" in redacted["nested"]["contact"]
+    assert "071-234-5678" not in redacted["nested"]["contact"]
+
+
+@pytest.mark.unit
+def test_langsmith_agent_address_and_stable_metadata() -> None:
+    settings = Settings(
+        app_env="dev",
+        app_version="0.1.0",
+        langsmith_agent_id="medibridge-discovery",
+        langsmith_agent_environment="development",
+    )
+    address = build_agent_address(settings)
+    assert address == {
+        "kind": "AGENT",
+        "id": "medibridge-discovery",
+        "environment": "DEVELOPMENT",
+    }
+
+    thread_id = str(generate_uuid7())
+    meta = build_trace_metadata(
+        thread_id=thread_id,
+        app_version=settings.app_version,
+        ruleset_version="0.1.0-dev",
+        safety_outcome="routine",
+        user_mode="patient",
+        model_profile="default",
+    )
+    assert meta == {
+        "thread_id": thread_id,
+        "app_version": "0.1.0",
+        "ruleset_version": "0.1.0-dev",
+        "safety_outcome": "routine",
+        "user_mode": "patient",
+        "model_profile": "default",
+    }
+
+
+@pytest.mark.unit
+def test_build_model_provider_selects_fake_in_test_and_openai_when_configured() -> None:
+    test_settings = Settings(app_env="test", openai_api_key="sk-test-ignored")
+    assert isinstance(build_model_provider(test_settings), FakeModelProvider)
+
+    unconfigured_dev = Settings(app_env="dev", openai_api_key="")
+    assert isinstance(build_model_provider(unconfigured_dev), FakeModelProvider)
+
+    configured_dev = Settings(
+        app_env="dev",
+        openai_api_key="sk-live-key",
+        openai_model_intake="gpt-4.1-mini",
+        openai_model_synthesis="gpt-4o-mini",
+    )
+    provider = build_model_provider(configured_dev)
+    assert isinstance(provider, OpenAIModelProvider)

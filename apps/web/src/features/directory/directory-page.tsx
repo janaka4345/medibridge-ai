@@ -38,10 +38,20 @@ interface GeoCoordinates {
   lng: number
 }
 
-export function DirectoryPage() {
-  const [queryText, setQueryText] = useState('')
-  const [specialty, setSpecialty] = useState('')
-  const [district, setDistrict] = useState('')
+export interface DirectoryPageProps {
+  initialSpecialty?: string
+  initialDistrict?: string
+  initialQuery?: string
+}
+
+export function DirectoryPage({
+  initialSpecialty = '',
+  initialDistrict = '',
+  initialQuery = '',
+}: DirectoryPageProps = {}) {
+  const [queryText, setQueryText] = useState(initialQuery)
+  const [specialty, setSpecialty] = useState(initialSpecialty)
+  const [district, setDistrict] = useState(initialDistrict)
   const [city, setCity] = useState('')
   const [hospitalId, setHospitalId] = useState('')
   const [verifiedOnly, setVerifiedOnly] = useState(false)

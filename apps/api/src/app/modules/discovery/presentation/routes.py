@@ -22,6 +22,7 @@ from app.modules.discovery.application.streaming import (
     AI_SDK_UI_STREAM_HEADERS,
     stream_discovery_turn,
 )
+from app.modules.discovery.domain.errors import ModelProviderError
 from app.modules.discovery.domain.models import (
     AgeBandStr,
     DiscoveryIntake,
@@ -36,6 +37,7 @@ from app.modules.discovery.domain.models import (
 )
 from app.modules.discovery.gateways import CatalogInterfaceGateway, SafetyInterfaceGateway
 from app.modules.discovery.infrastructure.checkpointer import open_discovery_checkpointer
+from app.modules.discovery.infrastructure.fake_provider import FakeModelProvider
 from app.modules.discovery.infrastructure.openai_provider import build_model_provider
 from app.modules.discovery.infrastructure.orm import DiscoveryTurnORM
 from app.modules.discovery.infrastructure.rate_limiter import (
@@ -88,8 +90,14 @@ def get_discovery_repository(
 
 
 def get_discovery_model_provider(
+    request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ModelProvider:
+    if settings.app_env == "test" and request.headers.get("x-test-simulate-provider-failure"):
+        return FakeModelProvider(
+            raise_on_intake=ModelProviderError("Simulated provider outage", retryable=False),
+            profile_name="fake-degraded",
+        )
     return build_model_provider(settings)
 
 

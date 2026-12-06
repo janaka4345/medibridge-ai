@@ -545,6 +545,45 @@ CatalogAdminUser = Annotated[
 ]
 
 
+@router.get("/admin/doctors", response_model=list[DoctorProfileResponse])
+async def admin_list_doctors(
+    _actor: CatalogAdminUser,
+    repo: Annotated[CatalogRepository, Depends(get_catalog_repository)],
+    q: Annotated[str | None, Query()] = None,
+    publicationStatus: Annotated[PublicationStatus | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[DoctorProfileResponse]:
+    profiles = await repo.list_doctors_for_admin(
+        query=q,
+        publication_status=publicationStatus,
+        limit=limit,
+        offset=offset,
+    )
+    return [_serialize_doctor(p) for p in profiles]
+
+
+@router.get("/admin/hospitals", response_model=list[HospitalResponse])
+async def admin_list_hospitals(
+    _actor: CatalogAdminUser,
+    repo: Annotated[CatalogRepository, Depends(get_catalog_repository)],
+    district: Annotated[str | None, Query()] = None,
+    city: Annotated[str | None, Query()] = None,
+) -> list[HospitalResponse]:
+    hospitals = await repo.list_hospitals(district=district, city=city, active_only=False)
+    return [_serialize_hospital(h) for h in hospitals]
+
+
+@router.get("/admin/specialty-aliases", response_model=list[SpecialtyAliasResponse])
+async def admin_list_specialty_aliases(
+    _actor: CatalogAdminUser,
+    repo: Annotated[CatalogRepository, Depends(get_catalog_repository)],
+    specialtyCode: Annotated[str | None, Query()] = None,
+) -> list[SpecialtyAliasResponse]:
+    aliases = await repo.list_specialty_aliases(specialty_code=specialtyCode)
+    return [_serialize_alias(a) for a in aliases]
+
+
 @router.post(
     "/admin/hospitals",
     response_model=HospitalResponse,

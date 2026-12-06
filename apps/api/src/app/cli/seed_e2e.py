@@ -18,6 +18,7 @@ from app.modules.catalog.interface import (
     HOSPITAL_NINEWELLS_ID,
     seed_e2e_catalog_fixtures,
 )
+from app.modules.identity.interface import Role, ensure_user_role
 from app.modules.safety.interface import seed_dev_clinical_ruleset
 from app.shared.config import Settings, get_settings
 from app.shared.db.session import get_async_engine, get_async_sessionmaker
@@ -26,6 +27,7 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 ALLOWED_E2E_SEED_ENVS = frozenset({"local", "test"})
+E2E_CATALOG_ADMIN_CLERK_ID = "e2e_catalog_admin"
 
 __all__ = [
     "ALLOWED_E2E_SEED_ENVS",
@@ -65,6 +67,13 @@ async def seed_e2e_fixtures(
     summary = await seed_e2e_catalog_fixtures(session, now=now)
     _, ruleset_changed = await seed_dev_clinical_ruleset(session, settings=effective_settings)
     summary["clinical_rulesets_changed"] = int(ruleset_changed)
+    admin_changed = await ensure_user_role(
+        session,
+        clerk_user_id=E2E_CATALOG_ADMIN_CLERK_ID,
+        role=Role.CATALOG_ADMINISTRATOR,
+        reason="Deterministic E2E Catalog Administrator bootstrap",
+    )
+    summary["e2e_catalog_admin_changed"] = int(admin_changed)
     return summary
 
 

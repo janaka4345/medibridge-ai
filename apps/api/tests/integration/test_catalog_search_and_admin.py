@@ -423,3 +423,34 @@ async def test_catalog_admin_crud_rbac_and_pdpa_suppression_via_http() -> None:
         assert rev_resp.status_code == 200
         actions = {r["action"] for r in rev_resp.json()}
         assert {"create", "verify", "suppress_opt_out"}.issubset(actions)
+
+        # Admin list endpoints return suppressed doctors, hospitals, and specialty aliases
+        admin_docs_resp = await client.get(
+            "/api/catalog/admin/doctors",
+            headers=admin_headers,
+            params={"publicationStatus": "suppressed_opt_out"},
+        )
+        assert admin_docs_resp.status_code == 200
+        assert any(d["id"] == doc_id for d in admin_docs_resp.json())
+
+        admin_hosps_resp = await client.get(
+            "/api/catalog/admin/hospitals",
+            headers=admin_headers,
+        )
+        assert admin_hosps_resp.status_code == 200
+        assert any(h["id"] == hosp_id for h in admin_hosps_resp.json())
+
+        admin_aliases_resp = await client.get(
+            "/api/catalog/admin/specialty-aliases",
+            headers=admin_headers,
+            params={"specialtyCode": "cardiology"},
+        )
+        assert admin_aliases_resp.status_code == 200
+        assert any(a["specialtyCode"] == "cardiology" for a in admin_aliases_resp.json())
+
+        # Non-admin receives 403 on admin list endpoints
+        patient_docs_resp = await client.get(
+            "/api/catalog/admin/doctors",
+            headers=patient_headers,
+        )
+        assert patient_docs_resp.status_code == 403

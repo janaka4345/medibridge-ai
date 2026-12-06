@@ -68,6 +68,7 @@ try {
   ])
 
   run('docker', ['compose', 'exec', '-T', 'api', 'alembic', 'upgrade', 'head'])
+  run('docker', ['compose', 'exec', '-T', 'api', 'python', '-m', 'app.cli.seed_e2e'])
 
   run('pnpm', ['exec', 'playwright', 'test', ...playwrightArgs], {
     cwd: e2eDir,

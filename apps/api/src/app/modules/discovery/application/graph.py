@@ -18,6 +18,7 @@ from app.modules.discovery.application.ports import (
 )
 from app.modules.discovery.domain.errors import (
     ModelProviderError,
+    ModelProviderRateLimitError,
     ModelProviderTimeoutError,
     TurnBudgetExceededError,
 )
@@ -122,6 +123,8 @@ def _degraded_reason_for_error(exc: Exception) -> str:
         return "turn_budget_exceeded"
     if isinstance(exc, ModelProviderTimeoutError):
         return "model_timeout"
+    if isinstance(exc, ModelProviderRateLimitError):
+        return "rate_limited"
     return "model_unavailable"
 
 

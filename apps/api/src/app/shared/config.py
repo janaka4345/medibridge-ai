@@ -36,6 +36,43 @@ class Settings(BaseSettings):
     feature_discovery: bool = True
     feature_manual_directory: bool = True
 
+    app_version: str = "0.1.0"
+
+    # OpenAI / ModelProvider settings (ADR-0005)
+    openai_api_key: str = ""
+    openai_base_url: str | None = None
+    openai_model_intake: str = "gpt-4.1-mini"
+    openai_model_navigation: str = "gpt-4.1-mini"
+    openai_model_synthesis: str = "gpt-4.1-mini"
+    discovery_model_profile: str = "default"
+
+    # Discovery per-node & per-turn bounds (ADR-0005)
+    discovery_intake_timeout_seconds: float = 10.0
+    discovery_intake_max_tokens: int = 600
+    discovery_navigation_timeout_seconds: float = 10.0
+    discovery_navigation_max_tokens: int = 400
+    discovery_synthesis_timeout_seconds: float = 15.0
+    discovery_synthesis_max_tokens: int = 600
+    discovery_turn_timeout_seconds: float = 30.0
+    discovery_max_llm_calls_per_turn: int = 4
+    discovery_max_clarification_turns: int = 2
+
+    # Discovery Redis sliding-window rate limits (ADR-0005)
+    discovery_guest_turns_per_hour: int = 10
+    discovery_guest_turns_per_24h: int = 20
+    discovery_guest_ip_requests_per_hour: int = 30
+    discovery_patient_turns_per_hour: int = 30
+    discovery_patient_turns_per_24h: int = 100
+
+    # LangSmith Phase-1 agent-based tracing seam (ADR-0005)
+    langsmith_tracing: bool = False
+    langsmith_api_key: str = ""
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    langsmith_workspace_id: str = ""
+    langsmith_agent_id: str = "medibridge-discovery"
+    langsmith_agent_environment: Literal["local", "development", "staging", "production"] = "local"
+    langsmith_tracing_sampling_rate: float = 1.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

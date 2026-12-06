@@ -33,7 +33,9 @@ test.describe('Discovery emergency takeover', () => {
     await expect(
       takeover.getByRole('link', { name: /call 1990 suwa seriya/i }),
     ).toHaveAttribute('href', 'tel:1990')
-    await expect(takeover.getByText(/emergency treatment unit/i)).toBeVisible()
+    await expect(
+      takeover.getByText(/go to the nearest hospital emergency treatment unit/i),
+    ).toBeVisible()
 
     // Zero routine doctor shortlist cards or specialty chips shown
     await expect(page.getByTestId('discovery-doctor-card')).toHaveCount(0)

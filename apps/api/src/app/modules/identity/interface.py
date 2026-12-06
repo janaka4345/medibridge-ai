@@ -1,5 +1,7 @@
 """Public facade for the identity module (ADR-0001)."""
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.modules.identity.application.ports import (
     AuthVerifier,
     GuestThreadPurgeHook,
@@ -36,6 +38,7 @@ from app.modules.identity.infrastructure.hooks import (
     clear_user_deactivated_hooks,
     register_user_deactivated_hook,
 )
+from app.modules.identity.infrastructure.repository import IdentityRepository
 from app.modules.identity.presentation.dependencies import (
     get_current_actor,
     get_current_user,
@@ -50,6 +53,30 @@ from app.shared.config import Settings
 def validate_identity_startup_config(settings: Settings) -> None:
     """Fail closed at startup if insecure auth configuration is enabled outside local/test."""
     build_auth_verifier(settings)
+
+
+async def ensure_user_role(
+    session: AsyncSession,
+    *,
+    clerk_user_id: str,
+    role: Role,
+    reason: str,
+) -> bool:
+    """Idempotently provision a user by Clerk ID and ensure they hold the given role.
+
+    Returns True if the role was changed, False if the user already held it.
+    """
+    repo = IdentityRepository(session)
+    user = await repo.get_or_provision_user(clerk_user_id)
+    if user.role == role:
+        return False
+    await repo.assign_role(
+        actor_user_id=None,
+        target_user_id=user.id,
+        new_role=role,
+        reason=reason,
+    )
+    return True
 
 
 __all__ = [
@@ -74,6 +101,7 @@ __all__ = [
     "assert_no_self_approval",
     "clear_guest_purge_hooks",
     "clear_user_deactivated_hooks",
+    "ensure_user_role",
     "get_current_actor",
     "get_current_user",
     "identity_router",

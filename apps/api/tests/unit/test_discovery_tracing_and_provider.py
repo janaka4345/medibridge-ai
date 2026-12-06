@@ -227,3 +227,38 @@ def test_trace_discovery_turn_emits_redacted_runs_and_blocks_prod_guest() -> Non
         _traced_op(user_message="Guest msg", summary="Guest summary")
 
     assert prod_session.request.call_count == 0
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_discovery_provider_simulates_outage_only_in_test_env() -> None:
+    from starlette.requests import Request
+
+    from app.modules.discovery.domain.errors import ModelProviderError
+    from app.modules.discovery.presentation.routes import get_discovery_model_provider
+
+    def _make_request(headers: list[tuple[bytes, bytes]]) -> Request:
+        return Request({"type": "http", "headers": headers})
+
+    test_settings = Settings(app_env="test")
+    prod_settings = Settings(app_env="production", openai_api_key="sk-test")
+
+    failing_provider = get_discovery_model_provider(
+        _make_request([(b"x-test-simulate-provider-failure", b"1")]),
+        test_settings,
+    )
+    assert isinstance(failing_provider, FakeModelProvider)
+    with pytest.raises(ModelProviderError):
+        await failing_provider.extract_intake(
+            isolated_patient_xml="<patient_message>skin rash</patient_message>",
+            previous_intake=None,
+            clarification_turns_used=0,
+            max_tokens=200,
+        )
+
+    # Ignored outside APP_ENV=test
+    prod_provider = get_discovery_model_provider(
+        _make_request([(b"x-test-simulate-provider-failure", b"1")]),
+        prod_settings,
+    )
+    assert isinstance(prod_provider, OpenAIModelProvider)

@@ -27,6 +27,7 @@ export const meResponseSchema = z.object({
   isActive: z.boolean().nullable().optional(),
   guestSessionId: z.string().nullable().optional(),
   guestExpiresAt: z.string().nullable().optional(),
+  hasTransferableGuestSession: z.boolean().optional(),
   consent: consentStatusSchema,
 })
 

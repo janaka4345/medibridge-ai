@@ -38,8 +38,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         get_async_sessionmaker(),
         database_url=settings.database_url,
     )
-    if settings.app_env != "test":
-        await setup_discovery_checkpointer(settings.database_url)
+    await setup_discovery_checkpointer(settings.database_url)
     purge_task: asyncio.Task[None] | None = None
     if settings.app_env != "test" and settings.guest_purge_interval_seconds > 0:
         purge_task = asyncio.create_task(

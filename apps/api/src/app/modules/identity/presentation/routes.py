@@ -62,6 +62,7 @@ class MeResponse(BaseModel):
     isActive: bool | None = None
     guestSessionId: UUID | None = None
     guestExpiresAt: datetime | None = None
+    hasTransferableGuestSession: bool = False
     consent: ConsentStatusResponse
 
 
@@ -130,7 +131,9 @@ def _to_role_audit_response(entry: RoleAuditEntry) -> RoleAuditResponse:
 
 @router.get("/me", response_model=MeResponse)
 async def get_me(
+    request: Request,
     actor: Annotated[ActorContext, Depends(get_current_actor)],
+    guest_signer: Annotated[GuestCookieSigner, Depends(get_guest_cookie_signer)],
     repo: Annotated[IdentityRepository, Depends(get_identity_repository)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> MeResponse:
@@ -141,6 +144,17 @@ async def get_me(
     )
 
     if actor.user is not None:
+        has_transferable_guest = False
+        raw_guest_cookie = request.cookies.get(GUEST_COOKIE_NAME)
+        if raw_guest_cookie:
+            cookie_session_id = guest_signer.verify(raw_guest_cookie)
+            if cookie_session_id is not None:
+                guest = await repo.get_active_guest_session(
+                    session_id=cookie_session_id,
+                    token_hash=guest_signer.hash_token(raw_guest_cookie),
+                )
+                if guest is not None and guest.transferred_to_user_id is None:
+                    has_transferable_guest = True
         return MeResponse(
             kind="user",
             userId=actor.user.id,
@@ -148,6 +162,7 @@ async def get_me(
             role=actor.user.role,
             roles=sorted(actor.user.roles, key=lambda r: r.value),
             isActive=actor.user.is_active,
+            hasTransferableGuestSession=has_transferable_guest,
             consent=consent_resp,
         )
 

@@ -43,9 +43,9 @@ test.describe('MediBridge AI @smoke', () => {
   )
 
   test(
-    'home page renders MediBridge AI shell with zero console or page errors',
+    'home page renders MediBridge AI discovery workspace with zero console or page errors',
     { tag: '@smoke' },
-    async ({ page, request }) => {
+    async ({ page }) => {
       const consoleErrors: string[] = []
       const pageErrors: string[] = []
 
@@ -57,10 +57,6 @@ test.describe('MediBridge AI @smoke', () => {
       page.on('pageerror', (err) => {
         pageErrors.push(err.message)
       })
-
-      const configResponse = await request.get('/api/config')
-      expect(configResponse.status()).toBe(200)
-      const config = (await configResponse.json()) as RuntimeConfigPayload
 
       // Do not use 'networkidle': Clerk's bot-protection script
       // (*.client.protect.clerk.com/probe) keeps connections open, so the
@@ -74,22 +70,11 @@ test.describe('MediBridge AI @smoke', () => {
         page.getByText(/Call 1990 \(Suwa Seriya\)/i),
       ).toBeVisible()
       await expect(
-        page.getByText('Guided Specialist Discovery'),
+        page.getByRole('heading', { name: 'Your Conversation' }),
       ).toBeVisible()
       await expect(
-        page.getByText('Doctor & Hospital Directory'),
+        page.getByRole('heading', { name: 'Your Health Summary' }),
       ).toBeVisible()
-
-      const expectedDiscoveryLabel = config.features.discovery
-        ? 'Available'
-        : 'Unavailable'
-      const expectedDirectoryLabel = config.features.manualDirectory
-        ? 'Available'
-        : 'Unavailable'
-
-      await expect(page.getByText('Checking...')).toHaveCount(0)
-      await expect(page.getByText(expectedDiscoveryLabel).first()).toBeVisible()
-      await expect(page.getByText(expectedDirectoryLabel).first()).toBeVisible()
 
       expect(consoleErrors, 'Expected zero console errors').toEqual([])
       expect(pageErrors, 'Expected zero uncaught page errors').toEqual([])

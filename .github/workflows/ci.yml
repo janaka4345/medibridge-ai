@@ -304,6 +304,7 @@ jobs:
         env:
           APP_ENV: test
           AUTH_MODE: test
+          DEV_ALLOW_DRAFT: "true"
           COMPOSE_FILE: compose.yml:compose.published.yaml
           API_IMAGE: ${{ needs.publish.outputs.api_image }}
           WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
@@ -318,6 +319,7 @@ jobs:
         env:
           APP_ENV: test
           AUTH_MODE: test
+          DEV_ALLOW_DRAFT: "true"
         run: docker compose up -d --build --wait --wait-timeout 180
 
       - name: Scan locally built api image with Grype (PR)

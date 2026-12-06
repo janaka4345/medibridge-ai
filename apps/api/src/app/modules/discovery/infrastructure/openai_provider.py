@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import openai
+from langsmith.wrappers import wrap_openai
 from pydantic import ValidationError
 
 from app.modules.discovery.application.ports import CanonicalSpecialtyOption, ModelProvider
@@ -81,7 +82,7 @@ class OpenAIModelProvider:
         profile_name: str = "openai",
         client: openai.AsyncOpenAI | None = None,
     ) -> None:
-        self._client = client or openai.AsyncOpenAI(api_key=api_key, base_url=base_url)
+        self._client = client or wrap_openai(openai.AsyncOpenAI(api_key=api_key, base_url=base_url))
         self._model_intake = model_intake
         self._model_navigation = model_navigation
         self._model_synthesis = model_synthesis

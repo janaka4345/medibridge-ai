@@ -1,4 +1,4 @@
-"""Unified AsyncPostgresSaver checkpointer and guest thread purge callback (ADR-0005)."""
+"""Unified AsyncPostgresSaver checkpointer and Guest Session discovery thread purge callback."""
 
 from __future__ import annotations
 

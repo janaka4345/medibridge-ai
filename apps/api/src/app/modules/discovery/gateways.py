@@ -45,7 +45,6 @@ from app.modules.safety.interface import (
     evaluate_pass1_safety,
     evaluate_pass2_safety,
     map_symptoms_to_specialties,
-    redact_pii,
     scan_assistant_prose,
 )
 
@@ -211,12 +210,6 @@ class SafetyInterfaceGateway:
             violations=result.violations,
             fallback_copy=result.fallback_copy,
         )
-
-    def redact_pii(self, text: str) -> str:
-        return redact_pii(text)
-
-    def get_ruleset_version(self) -> str | None:
-        return self._ruleset.version if self._ruleset is not None else None
 
 
 class CatalogInterfaceGateway:

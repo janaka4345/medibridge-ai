@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 from uuid import UUID
 
 from app.modules.discovery.domain.models import (
@@ -94,10 +94,6 @@ class SafetyGateway(Protocol):
         allowed_doctor_names: Sequence[str],
     ) -> ProseGuardrailCheck: ...
 
-    def redact_pii(self, text: str) -> str: ...
-
-    def get_ruleset_version(self) -> str | None: ...
-
 
 class CatalogGateway(Protocol):
     """Port over `catalog.interface` for canonical specialties and DB-ID doctor search."""
@@ -126,19 +122,3 @@ class RateLimiter(Protocol):
         subject_id: str,
         client_ip: str | None = None,
     ) -> RateLimitResult: ...
-
-
-class DiscoveryTraceHook(Protocol):
-    """Optional LangSmith tracing seam invoked around graph execution."""
-
-    def is_enabled(self, *, user_mode: UserModeStr) -> bool: ...
-
-    def build_run_metadata(
-        self,
-        *,
-        thread_id: str,
-        user_mode: UserModeStr,
-        ruleset_version: str | None,
-        safety_outcome: str | None,
-        model_profile: str,
-    ) -> dict[str, Any]: ...

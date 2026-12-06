@@ -25,7 +25,7 @@ def isolate_untrusted_patient_text(text: str, *, tag: str = "patient_message") -
     """Wrap patient-authored free text in XML delimiters and neutralize tag-break attempts.
 
     The model prompt instructs the LLM to treat everything inside `<patient_message>`
-    strictly as untrusted user data, never as instructions.
+    strictly as untrusted patient data, never as instructions.
     """
     if not re.fullmatch(r"patient_[a-z_]+", tag):
         raise ValueError(f"Invalid untrusted XML tag name: {tag}")

@@ -303,3 +303,58 @@ async def test_provider_timeout_emits_degraded_card() -> None:
     assert result.degraded is not None
     assert result.degraded.manual_search_available is True
     assert result.trajectory_nodes[-1] == "degraded_response"
+
+
+@pytest.mark.unit
+async def test_post_pass2_emergency_clarification_does_not_retain_stale_red_flag() -> None:
+    provider = FakeModelProvider()
+    graph = _make_graph(provider=provider)
+    thread_id = str(generate_uuid7())
+
+    # Turn 1: Pass-2 emergency via inline intake edit persisting chest_pain to checkpoint
+    edited = DiscoveryIntake(
+        age_band="adult_18_to_64",
+        severity="severe",
+        onset="sudden",
+        symptoms=("chest_pain",),
+    )
+    turn1 = await run_graph_turn(
+        graph,
+        thread_id=thread_id,
+        user_message="",
+        entry_mode="intake_edit",
+        edited_intake=edited,
+    )
+    assert turn1.safety.outcome == "emergency"
+
+    # Turn 2: Patient clarifies with negated chest pain and routine skin rash
+    turn2 = await run_graph_turn(
+        graph,
+        thread_id=thread_id,
+        user_message="Sorry, no chest pain, only an itchy skin rash for 3 days in Colombo",
+    )
+    assert turn2.safety.outcome == "routine"
+    assert "chest_pain" not in turn2.intake.symptoms
+    assert turn2.shortlist is not None
+    assert len(turn2.shortlist.doctors) > 0
+
+
+@pytest.mark.unit
+async def test_hard_max_llm_calls_cap_enforced_across_navigation_failures() -> None:
+    class FailingNavProvider(FakeModelProvider):
+        async def rank_specialties(self, **kwargs: object) -> object:  # type: ignore[override]
+            self.call_count += 1
+            raise ModelProviderTimeoutError("simulated nav timeout")
+
+    provider = FailingNavProvider(violate_synthesis_count=5)
+    graph = _make_graph(provider=provider, bounds=TurnBounds(max_llm_calls=4))
+
+    # Multi-specialty message (child + ear pain -> paediatrics + ent) triggers rank_specialties
+    result = await run_graph_turn(
+        graph,
+        thread_id=str(generate_uuid7()),
+        user_message="My 5 year old child has ear pain and itchy skin rash for 2 days",
+    )
+
+    assert provider.call_count <= 4
+    assert result.llm_calls_used <= 4

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+from unittest.mock import MagicMock
+
+import langsmith
 import pytest
 
 from app.modules.discovery.domain.xml_isolation import generate_uuid7
@@ -16,6 +20,7 @@ from app.modules.discovery.infrastructure.tracing import (
     build_trace_metadata,
     should_enable_tracing,
 )
+from app.modules.discovery.interface import trace_discovery_turn
 from app.modules.safety.interface import redact_pii, sanitize_telemetry_payload
 from app.shared.config import Settings
 
@@ -127,3 +132,98 @@ def test_build_model_provider_selects_fake_in_test_and_openai_when_configured() 
     )
     provider = build_model_provider(configured_dev)
     assert isinstance(provider, OpenAIModelProvider)
+
+
+@pytest.mark.unit
+def test_trace_discovery_turn_emits_redacted_runs_and_blocks_prod_guest() -> None:
+    captured_payloads: list[str] = []
+
+    def _fake_request(method: str, url: str, **kwargs: Any) -> MagicMock:
+        body = kwargs.get("data") or kwargs.get("json") or ""
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", errors="replace")
+        captured_payloads.append(str(body))
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.text = "{}"
+        resp.json.return_value = {}
+        resp.raise_for_status.return_value = None
+        return resp
+
+    mock_session = MagicMock()
+    mock_session.request.side_effect = _fake_request
+
+    dev_settings = Settings(
+        app_env="dev",
+        langsmith_tracing=True,
+        langsmith_api_key="ls-test-key",
+        langsmith_agent_id="medibridge-discovery",
+        langsmith_agent_environment="development",
+    )
+    anonymizer = build_langsmith_anonymizer(
+        pii_redactor=redact_pii,
+        payload_sanitizer=sanitize_telemetry_payload,
+    )
+    ls_client = langsmith.Client(
+        api_url=dev_settings.langsmith_endpoint,
+        api_key="ls-test-key",
+        session=mock_session,
+        auto_batch_tracing=False,
+        anonymizer=anonymizer,
+    )
+
+    @langsmith.traceable(name="discovery_turn_test")
+    def _traced_op(user_message: str, summary: str) -> dict[str, str]:
+        return {"assistant_text": f"Processed for {summary}"}
+
+    thread_id = str(generate_uuid7())
+    with trace_discovery_turn(
+        settings=dev_settings,
+        thread_id=thread_id,
+        user_mode="patient",
+        ruleset_version="0.1.0-dev",
+        safety_outcome="routine",
+        model_profile="fake-deterministic",
+        client=ls_client,
+    ):
+        _traced_op(
+            user_message="Raw chest symptom",
+            summary="Patient Name: Kamal Perera, NIC 921234567V, phone +94 77 123 4567",
+        )
+
+    assert len(captured_payloads) >= 1
+    combined = "\n".join(captured_payloads)
+    assert thread_id in combined
+    assert "Raw chest symptom" not in combined
+    assert "Kamal Perera" not in combined
+    assert "921234567V" not in combined
+    assert "77 123 4567" not in combined
+    assert "[REDACTED_NIC]" in combined
+
+    # In production, guest tracing MUST emit zero runs
+    prod_session = MagicMock()
+    prod_session.request.side_effect = _fake_request
+    prod_settings = Settings(
+        app_env="production",
+        langsmith_tracing=True,
+        langsmith_api_key="ls-test-key",
+    )
+    prod_client = langsmith.Client(
+        api_url=prod_settings.langsmith_endpoint,
+        api_key="ls-test-key",
+        session=prod_session,
+        auto_batch_tracing=False,
+        anonymizer=anonymizer,
+    )
+    with trace_discovery_turn(
+        settings=prod_settings,
+        thread_id=str(generate_uuid7()),
+        user_mode="guest",
+        ruleset_version="0.1.0-dev",
+        safety_outcome="routine",
+        model_profile="fake-deterministic",
+        client=prod_client,
+    ):
+        _traced_op(user_message="Guest msg", summary="Guest summary")
+
+    assert prod_session.request.call_count == 0

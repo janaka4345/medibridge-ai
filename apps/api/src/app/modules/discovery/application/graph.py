@@ -72,6 +72,7 @@ class DiscoveryGraphState(TypedDict, total=False):
     clarification_turns_used: int
     awaiting_clarification: bool
     last_safety_outcome: str | None
+    prior_turn_was_emergency: bool
 
     # Per-turn outputs & telemetry
     safety: dict[str, Any] | None
@@ -116,30 +117,41 @@ def _remaining_turn_seconds(state: DiscoveryGraphState, bounds: TurnBounds) -> f
     return bounds.turn_timeout_seconds - (time.monotonic() - started_at)
 
 
+def _degraded_reason_for_error(exc: Exception) -> str:
+    if isinstance(exc, TurnBudgetExceededError):
+        return "turn_budget_exceeded"
+    if isinstance(exc, ModelProviderTimeoutError):
+        return "model_timeout"
+    return "model_unavailable"
+
+
 async def _call_llm_bounded(
     state: DiscoveryGraphState,
     bounds: TurnBounds,
     *,
     node_timeout_seconds: float,
     max_transient_retries: int,
+    calls_counter: list[int],
     fn: Callable[[], Awaitable[T]],
-) -> tuple[T, int]:
-    """Execute a single LLM call under wall-clock, call-count, and transient retry bounds."""
-    calls_used = int(state.get("llm_calls_used", 0))
+) -> T:
+    """Execute a single LLM call under wall-clock, call-count, and transient retry bounds.
+
+    Mutates `calls_counter[0]` on every attempt so callers always persist exact call counts
+    even when an exception is raised.
+    """
     last_error: Exception | None = None
 
     for attempt in range(max_transient_retries + 1):
         remaining = _remaining_turn_seconds(state, bounds)
         if remaining <= 0:
             raise TurnBudgetExceededError("Turn wall-clock timeout exceeded")
-        if calls_used >= bounds.max_llm_calls:
+        if calls_counter[0] >= bounds.max_llm_calls:
             raise TurnBudgetExceededError("Maximum LLM calls per turn exceeded")
 
         effective_timeout = min(node_timeout_seconds, remaining)
-        calls_used += 1
+        calls_counter[0] += 1
         try:
-            result = await asyncio.wait_for(fn(), timeout=effective_timeout)
-            return result, calls_used
+            return await asyncio.wait_for(fn(), timeout=effective_timeout)
         except TimeoutError as exc:
             last_error = ModelProviderTimeoutError("LLM call exceeded timeout")
             if attempt >= max_transient_retries:
@@ -204,12 +216,14 @@ def build_discovery_graph(
 
     async def pass1_safety_gate(state: DiscoveryGraphState) -> dict[str, Any]:
         trajectory = [*state.get("trajectory_nodes", []), "pass1_safety_gate"]
+        prior_was_emergency = state.get("last_safety_outcome") == "emergency"
         message = state.get("user_message", "")
         safety = safety_gateway.evaluate_pass1(message)
         return {
             "safety": safety.model_dump(mode="json"),
             "ruleset_version": safety.ruleset_version,
             "last_safety_outcome": safety.outcome,
+            "prior_turn_was_emergency": prior_was_emergency,
             "trajectory_nodes": trajectory,
         }
 
@@ -222,18 +236,25 @@ def build_discovery_graph(
     async def intake_extract(state: DiscoveryGraphState) -> dict[str, Any]:
         trajectory = [*state.get("trajectory_nodes", []), "intake_extract"]
         prior_raw = state.get("intake")
-        prior_intake = DiscoveryIntake.model_validate(prior_raw) if prior_raw else None
+        # After an emergency turn, start fresh on clarification so negated red flags do not stick.
+        prior_intake = (
+            None
+            if state.get("prior_turn_was_emergency")
+            else (DiscoveryIntake.model_validate(prior_raw) if prior_raw else None)
+        )
         isolated_xml = isolate_untrusted_patient_text(
             state.get("user_message", ""), tag="patient_message"
         )
         clarifications_used = int(state.get("clarification_turns_used", 0))
+        calls_counter = [int(state.get("llm_calls_used", 0))]
 
         try:
-            extraction, calls_used = await _call_llm_bounded(
+            extraction = await _call_llm_bounded(
                 state,
                 active_bounds,
                 node_timeout_seconds=active_bounds.intake_timeout_seconds,
                 max_transient_retries=active_bounds.max_transient_retries,
+                calls_counter=calls_counter,
                 fn=lambda: model_provider.extract_intake(
                     isolated_patient_xml=isolated_xml,
                     previous_intake=prior_intake,
@@ -241,32 +262,12 @@ def build_discovery_graph(
                     max_tokens=active_bounds.intake_max_tokens,
                 ),
             )
-        except TurnBudgetExceededError:
+        except (TurnBudgetExceededError, ModelProviderError) as exc:
             return _build_degraded_update(
                 state,
-                reason="turn_budget_exceeded",
+                reason=_degraded_reason_for_error(exc),
                 trajectory=trajectory,
-                llm_calls_used=int(state.get("llm_calls_used", 0)),
-            )
-        except ModelProviderTimeoutError:
-            return _build_degraded_update(
-                state,
-                reason="model_timeout",
-                trajectory=trajectory,
-                llm_calls_used=min(
-                    active_bounds.max_llm_calls,
-                    int(state.get("llm_calls_used", 0)) + active_bounds.max_transient_retries + 1,
-                ),
-            )
-        except ModelProviderError:
-            return _build_degraded_update(
-                state,
-                reason="model_unavailable",
-                trajectory=trajectory,
-                llm_calls_used=min(
-                    active_bounds.max_llm_calls,
-                    int(state.get("llm_calls_used", 0)) + 1,
-                ),
+                llm_calls_used=calls_counter[0],
             )
 
         merged = merge_intake(prior_intake, extraction.intake)
@@ -275,7 +276,7 @@ def build_discovery_graph(
             "needs_clarification": extraction.needs_clarification,
             "clarification_question": extraction.clarification_question,
             "trajectory_nodes": trajectory,
-            "llm_calls_used": calls_used,
+            "llm_calls_used": calls_counter[0],
         }
 
     def _route_after_intake(state: DiscoveryGraphState) -> str:
@@ -350,13 +351,13 @@ def build_discovery_graph(
 
         det_result = safety_gateway.map_symptoms_to_specialties(intake, message=message)
         non_fallback = [item for item in det_result.items if not item.is_fallback]
-        calls_used = int(state.get("llm_calls_used", 0))
+        calls_counter = [int(state.get("llm_calls_used", 0))]
 
         # Invoke constrained LLM tie-breaker only for multi-specialty ranking or unmapped phrasing
         should_rank_with_llm = len(non_fallback) == 0 or len(non_fallback) > 1
         final_card = det_result
 
-        if should_rank_with_llm and calls_used < active_bounds.max_llm_calls:
+        if should_rank_with_llm and calls_counter[0] < active_bounds.max_llm_calls:
             canonical_options = await catalog_gateway.list_canonical_specialties()
             canonical_by_code: dict[str, CanonicalSpecialtyOption] = {
                 opt.code: opt for opt in canonical_options
@@ -381,11 +382,12 @@ def build_discovery_graph(
                     message or ", ".join(intake.symptoms), tag="patient_message"
                 )
                 try:
-                    ranking, calls_used = await _call_llm_bounded(
+                    ranking = await _call_llm_bounded(
                         state,
                         active_bounds,
                         node_timeout_seconds=active_bounds.navigation_timeout_seconds,
                         max_transient_retries=active_bounds.max_transient_retries,
+                        calls_counter=calls_counter,
                         fn=lambda: model_provider.rank_specialties(
                             isolated_patient_xml=isolated_xml,
                             intake=intake,
@@ -449,7 +451,7 @@ def build_discovery_graph(
             "specialties": final_card.model_dump(mode="json"),
             "awaiting_clarification": False,
             "trajectory_nodes": trajectory,
-            "llm_calls_used": calls_used,
+            "llm_calls_used": calls_counter[0],
         }
 
     async def catalog_search(state: DiscoveryGraphState) -> dict[str, Any]:
@@ -510,12 +512,14 @@ def build_discovery_graph(
             tag="patient_message",
         )
 
+        calls_counter = [int(state.get("llm_calls_used", 0))]
         try:
-            prose, calls_used = await _call_llm_bounded(
+            prose = await _call_llm_bounded(
                 state,
                 active_bounds,
                 node_timeout_seconds=active_bounds.synthesis_timeout_seconds,
                 max_transient_retries=active_bounds.max_transient_retries,
+                calls_counter=calls_counter,
                 fn=lambda: model_provider.synthesize_response(
                     isolated_patient_xml=isolated_xml,
                     safety=safety,
@@ -526,38 +530,18 @@ def build_discovery_graph(
                     max_tokens=active_bounds.synthesis_max_tokens,
                 ),
             )
-        except TurnBudgetExceededError:
+        except (TurnBudgetExceededError, ModelProviderError) as exc:
             return _build_degraded_update(
                 state,
-                reason="turn_budget_exceeded",
+                reason=_degraded_reason_for_error(exc),
                 trajectory=trajectory,
-                llm_calls_used=int(state.get("llm_calls_used", 0)),
-            )
-        except ModelProviderTimeoutError:
-            return _build_degraded_update(
-                state,
-                reason="model_timeout",
-                trajectory=trajectory,
-                llm_calls_used=min(
-                    active_bounds.max_llm_calls,
-                    int(state.get("llm_calls_used", 0)) + 1,
-                ),
-            )
-        except ModelProviderError:
-            return _build_degraded_update(
-                state,
-                reason="model_unavailable",
-                trajectory=trajectory,
-                llm_calls_used=min(
-                    active_bounds.max_llm_calls,
-                    int(state.get("llm_calls_used", 0)) + 1,
-                ),
+                llm_calls_used=calls_counter[0],
             )
 
         return {
             "draft_assistant_text": prose,
             "trajectory_nodes": trajectory,
-            "llm_calls_used": calls_used,
+            "llm_calls_used": calls_counter[0],
         }
 
     def _route_after_synthesis(state: DiscoveryGraphState) -> str:

@@ -20,13 +20,6 @@ AgeBandStr = Literal[
 SeverityStr = Literal["mild", "moderate", "severe", "unknown"]
 OnsetStr = Literal["sudden", "gradual", "unknown"]
 PregnancyStr = Literal["true", "false", "unknown"]
-StatusPhaseStr = Literal[
-    "safety_check",
-    "intake",
-    "specialty_navigation",
-    "catalog_search",
-    "synthesizing",
-]
 EntryModeStr = Literal["message", "intake_edit"]
 UserModeStr = Literal["guest", "patient"]
 

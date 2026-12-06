@@ -1,4 +1,9 @@
-import type { Hospital, Specialty, VerificationMethod } from './types'
+import type {
+  DoctorAffiliation,
+  Hospital,
+  Specialty,
+  VerificationMethod,
+} from './types'
 
 export const DAY_OF_WEEK_LABELS = [
   'Monday',
@@ -166,4 +171,17 @@ export function isSafeExternalUrl(
   } catch {
     return false
   }
+}
+
+export function resolveAffiliationBookingUrl(aff: DoctorAffiliation): string {
+  return (
+    aff.bookingUrl ||
+    aff.hospital.defaultBookingUrl ||
+    aff.hospital.websiteUrl ||
+    ''
+  )
+}
+
+export function normalizeTimeToSeconds(value: string): string {
+  return value.length === 5 ? `${value}:00` : value
 }

@@ -1,3 +1,9 @@
+import type {
+  PublicationStatus,
+  SlmcRegisterType,
+  VerificationMethod,
+} from '@/features/directory/types'
+
 export type FieldErrors<T extends string> = Partial<Record<T, string>>
 
 export interface DoctorFormValues {
@@ -6,7 +12,7 @@ export interface DoctorFormValues {
   qualificationsText: string
   primarySpecialtyCode: string
   secondarySpecialtyCodes: string[]
-  publicationStatus: 'active' | 'hidden' | 'suppressed_opt_out'
+  publicationStatus: PublicationStatus
   reason: string
 }
 
@@ -32,9 +38,8 @@ export function validateDoctorForm(
 
 export interface VerifySlmcFormValues {
   slmcNumber: string
-  slmcRegisterType: '' | 'general' | 'specialist'
-  verificationMethod:
-    'manual_slmc_lookup' | 'hospital_attestation' | 'slmc_data_feed'
+  slmcRegisterType: '' | SlmcRegisterType
+  verificationMethod: VerificationMethod
   reason: string
 }
 

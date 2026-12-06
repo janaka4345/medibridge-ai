@@ -28,6 +28,7 @@ import {
   formatTimeRange,
   getHospitalDisplayName,
   getSpecialtyName,
+  normalizeTimeToSeconds,
 } from '@/features/directory/formatters'
 import type {
   DoctorProfile,
@@ -148,24 +149,19 @@ export function DoctorFormDialog({
         .map((code) => ({ code, isPrimary: false })),
     ]
 
+    const payload = {
+      canonicalName: canonicalName.trim(),
+      title: title.trim() || null,
+      qualificationsText: qualificationsText.trim() || null,
+      publicationStatus,
+      specialties: specialtyPayload,
+      reason: reason.trim(),
+    }
+
     if (isEditing) {
-      await onUpdate(doctor.id, {
-        canonicalName: canonicalName.trim(),
-        title: title.trim() || null,
-        qualificationsText: qualificationsText.trim() || null,
-        publicationStatus,
-        specialties: specialtyPayload,
-        reason: reason.trim(),
-      })
+      await onUpdate(doctor.id, payload)
     } else {
-      await onCreate({
-        canonicalName: canonicalName.trim(),
-        title: title.trim() || null,
-        qualificationsText: qualificationsText.trim() || null,
-        publicationStatus,
-        specialties: specialtyPayload,
-        reason: reason.trim(),
-      })
+      await onCreate(payload)
     }
   }
 
@@ -758,12 +754,8 @@ export function AffiliationsAndSchedulesDialog({
     setSchedErrors({})
     await onCreateSchedule(activeAffiliationId, {
       dayOfWeek: Number(dayOfWeek),
-      startTime: startTime.length === 5 ? `${startTime}:00` : startTime,
-      endTime: endTime
-        ? endTime.length === 5
-          ? `${endTime}:00`
-          : endTime
-        : null,
+      startTime: normalizeTimeToSeconds(startTime),
+      endTime: endTime ? normalizeTimeToSeconds(endTime) : null,
       feeMinLkr: feeMinLkr.trim() !== '' ? Number(feeMinLkr) : null,
       feeMaxLkr: feeMaxLkr.trim() !== '' ? Number(feeMaxLkr) : null,
       bookingUrl: schedBookingUrl.trim() || null,
@@ -836,62 +828,75 @@ export function AffiliationsAndSchedulesDialog({
 
                   {aff.schedules.length > 0 ? (
                     <ul className="space-y-1.5">
-                      {aff.schedules.map((sched) => (
-                        <li
-                          key={sched.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <CalendarClock
-                              className="size-3.5 text-primary"
-                              aria-hidden="true"
-                            />
-                            <span className="font-medium">
-                              {formatDayOfWeek(sched.dayOfWeek)}
-                            </span>
-                            <span>
-                              {formatTimeRange(sched.startTime, sched.endTime)}
-                            </span>
-                            {formatFeeRange(
-                              sched.feeMinLkr,
-                              sched.feeMaxLkr,
-                            ) ? (
-                              <span className="text-muted-foreground">
-                                ·{' '}
-                                {formatFeeRange(
-                                  sched.feeMinLkr,
-                                  sched.feeMaxLkr,
+                      {aff.schedules.map((sched) => {
+                        const feeRange = formatFeeRange(
+                          sched.feeMinLkr,
+                          sched.feeMaxLkr,
+                        )
+                        return (
+                          <li
+                            key={sched.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <CalendarClock
+                                className="size-3.5 text-primary"
+                                aria-hidden="true"
+                              />
+                              <span className="font-medium">
+                                {formatDayOfWeek(sched.dayOfWeek)}
+                              </span>
+                              <span>
+                                {formatTimeRange(
+                                  sched.startTime,
+                                  sched.endTime,
                                 )}
                               </span>
-                            ) : null}
-                            {sched.freshness !== 'fresh' ? (
-                              <Badge variant="outline" className="text-[10px]">
-                                {sched.freshness === 'stale'
-                                  ? 'May be outdated'
-                                  : 'Expired (>90d)'}
-                              </Badge>
-                            ) : null}
-                          </div>
+                              {feeRange ? (
+                                <span className="text-muted-foreground">
+                                  · {feeRange}
+                                </span>
+                              ) : null}
+                              {!sched.isActive ? (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px]"
+                                >
+                                  Hidden
+                                </Badge>
+                              ) : null}
+                              {sched.freshness !== 'fresh' ? (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px]"
+                                >
+                                  {sched.freshness === 'stale'
+                                    ? 'May be outdated'
+                                    : 'Expired (>90d)'}
+                                </Badge>
+                              ) : null}
+                            </div>
 
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 text-xs"
-                            disabled={isSubmitting}
-                            onClick={() =>
-                              void onToggleScheduleActive(sched.id, {
-                                isActive: !sched.isActive,
-                                reason: sched.isActive
-                                  ? 'Deactivated schedule from admin catalog'
-                                  : 'Reactivated schedule from admin catalog',
-                              })
-                            }
-                          >
-                            {sched.isActive ? 'Hide' : 'Restore'}
-                          </Button>
-                        </li>
-                      ))}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-xs"
+                              disabled={isSubmitting}
+                              onClick={() =>
+                                void onToggleScheduleActive(sched.id, {
+                                  isActive: !sched.isActive,
+                                  reason: sched.isActive
+                                    ? 'Deactivated schedule from admin catalog'
+                                    : 'Reactivated schedule from admin catalog',
+                                })
+                              }
+                            >
+                              {sched.isActive ? 'Hide' : 'Restore'}
+                            </Button>
+                          </li>
+                        )
+                      })}
                     </ul>
                   ) : (
                     <p className="text-xs text-muted-foreground">

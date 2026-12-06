@@ -14,6 +14,7 @@ import {
   formatUpdatedAgo,
   getHospitalDisplayName,
   getSpecialtyName,
+  resolveAffiliationBookingUrl,
 } from './formatters'
 import type {
   DoctorProfile,
@@ -105,11 +106,7 @@ export function DoctorCard({
         ) : (
           doctor.affiliations.map((aff) => {
             const hospitalLabel = getHospitalDisplayName(aff.hospital)
-            const destinationUrl =
-              aff.bookingUrl ||
-              aff.hospital.defaultBookingUrl ||
-              aff.hospital.websiteUrl ||
-              ''
+            const destinationUrl = resolveAffiliationBookingUrl(aff)
 
             return (
               <div

@@ -626,6 +626,7 @@ class CatalogRepository:
         now: datetime,
         distance_by_hospital_id: dict[UUID, float] | None = None,
         include_expired_schedules: bool = False,
+        include_inactive_schedules: bool = False,
     ) -> list[DoctorProfile]:
         if not doctor_rows:
             return []
@@ -665,14 +666,12 @@ class CatalogRepository:
         # Published Schedules
         schedules_by_aff: dict[UUID, list[PublishedSchedule]] = {aid: [] for aid in aff_ids}
         if aff_ids:
+            sched_conditions = [PublishedScheduleORM.doctor_hospital_id.in_(aff_ids)]
+            if not include_inactive_schedules:
+                sched_conditions.append(PublishedScheduleORM.is_active.is_(True))
             sched_stmt = (
                 select(PublishedScheduleORM)
-                .where(
-                    and_(
-                        PublishedScheduleORM.doctor_hospital_id.in_(aff_ids),
-                        PublishedScheduleORM.is_active.is_(True),
-                    )
-                )
+                .where(and_(*sched_conditions))
                 .order_by(
                     PublishedScheduleORM.day_of_week.asc(),
                     PublishedScheduleORM.start_time.asc(),
@@ -807,6 +806,7 @@ class CatalogRepository:
             rows,
             now=ref_now,
             include_expired_schedules=True,
+            include_inactive_schedules=True,
         )
 
     async def get_doctors_by_ids(

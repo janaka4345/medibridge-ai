@@ -349,8 +349,14 @@ export function AdminCatalogPage() {
       setAliasText('')
       setAliasSourceHint('')
       setAliasErrors({})
+      const matchedSpec = specialtiesQuery.data?.find(
+        (s) => s.code === created.specialtyCode,
+      )
+      const specialtyLabel = matchedSpec
+        ? getSpecialtyName(matchedSpec)
+        : created.specialtyCode
       setNotice(
-        `Added alternate name "${created.alias}" for ${created.specialtyCode.replaceAll('_', ' ')}.`,
+        `Added alternate name "${created.alias}" for ${specialtyLabel}.`,
       )
       await invalidateCatalogQueries()
     },
@@ -362,7 +368,7 @@ export function AdminCatalogPage() {
     hospitalsQuery.error,
     aliasesQuery.error,
     revisionsQuery.error,
-  ].find((e) => e instanceof ApiError && e.status === 403)
+  ].find((e) => e instanceof ApiError && (e.status === 401 || e.status === 403))
 
   if (forbiddenError) {
     return (
@@ -384,6 +390,9 @@ export function AdminCatalogPage() {
   }
 
   const specialties = specialtiesQuery.data ?? []
+  const specialtyNameByCode = new Map(
+    specialties.map((spec) => [spec.code, getSpecialtyName(spec)]),
+  )
   const doctors = doctorsQuery.data ?? []
   const hospitals = hospitalsQuery.data ?? []
   const aliases = aliasesQuery.data ?? []
@@ -922,7 +931,8 @@ export function AdminCatalogPage() {
                           </span>
                         ) : null}
                         <Badge variant="secondary">
-                          {item.specialtyCode.replaceAll('_', ' ')}
+                          {specialtyNameByCode.get(item.specialtyCode) ??
+                            item.specialtyCode}
                         </Badge>
                       </div>
                     </div>

@@ -16,6 +16,7 @@ import {
   formatVerificationMethodLabel,
   getHospitalDisplayName,
   getSpecialtyName,
+  resolveAffiliationBookingUrl,
 } from './formatters'
 import type { DoctorProfile, ExternalRedirectTarget } from './types'
 import { VerificationBadge } from './verification-badge'
@@ -159,7 +160,7 @@ export function DoctorProfileDialog({
                     Hospitals &amp; Published Schedules
                   </h3>
                   <span className="text-[11px] text-muted-foreground">
-                    Confirm live slots directly with the hospital
+                    Confirm current availability directly with the hospital
                   </span>
                 </div>
 
@@ -170,11 +171,7 @@ export function DoctorProfileDialog({
                 ) : (
                   doctor.affiliations.map((aff) => {
                     const hospitalLabel = getHospitalDisplayName(aff.hospital)
-                    const destinationUrl =
-                      aff.bookingUrl ||
-                      aff.hospital.defaultBookingUrl ||
-                      aff.hospital.websiteUrl ||
-                      ''
+                    const destinationUrl = resolveAffiliationBookingUrl(aff)
 
                     return (
                       <div

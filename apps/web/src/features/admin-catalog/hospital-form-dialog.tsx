@@ -56,6 +56,7 @@ export function HospitalFormDialog({
   const [phone, setPhone] = useState('')
   const [websiteUrl, setWebsiteUrl] = useState('')
   const [defaultBookingUrl, setDefaultBookingUrl] = useState('')
+  const [isActive, setIsActive] = useState(true)
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string | undefined>>({})
 
@@ -75,6 +76,7 @@ export function HospitalFormDialog({
       setPhone(hospital.phone ?? '')
       setWebsiteUrl(hospital.websiteUrl ?? '')
       setDefaultBookingUrl(hospital.defaultBookingUrl ?? '')
+      setIsActive(hospital.isActive)
       setReason('')
     } else {
       setNameEn('')
@@ -88,6 +90,7 @@ export function HospitalFormDialog({
       setPhone('')
       setWebsiteUrl('')
       setDefaultBookingUrl('')
+      setIsActive(true)
       setReason('Added hospital to directory')
     }
     setErrors({})
@@ -134,7 +137,7 @@ export function HospitalFormDialog({
     }
 
     if (isEditing) {
-      await onUpdate(hospital.id, basePayload)
+      await onUpdate(hospital.id, { ...basePayload, isActive })
     } else {
       await onCreate(basePayload)
     }
@@ -348,6 +351,18 @@ export function HospitalFormDialog({
               placeholder="https://..."
             />
           </div>
+
+          {isEditing ? (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Active in public directory
+            </label>
+          ) : null}
 
           <div className="space-y-1">
             <label

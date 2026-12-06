@@ -151,6 +151,21 @@ function dispatchEvent(
   }
 }
 
+function processSseBlock(
+  block: string,
+  handlers: DiscoveryStreamHandlers,
+): boolean {
+  const dataLines = block
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).trimStart())
+  if (dataLines.length === 0) {
+    return false
+  }
+  const evt = parseDiscoverySseFrame(dataLines.join('\n'))
+  return evt ? dispatchEvent(evt, handlers) : false
+}
+
 export async function consumeDiscoveryStream(
   response: Response,
   handlers: DiscoveryStreamHandlers,
@@ -159,15 +174,7 @@ export async function consumeDiscoveryStream(
     const text = await response.text()
     let doneCalled = false
     for (const block of text.split(/\r?\n\r?\n/)) {
-      const dataLines = block
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trimStart())
-      if (dataLines.length === 0) {
-        continue
-      }
-      const evt = parseDiscoverySseFrame(dataLines.join('\n'))
-      if (evt && dispatchEvent(evt, handlers)) {
+      if (processSseBlock(block, handlers)) {
         doneCalled = true
       }
     }
@@ -193,32 +200,15 @@ export async function consumeDiscoveryStream(
       buffer = blocks.pop() ?? ''
 
       for (const block of blocks) {
-        const dataLines = block
-          .split(/\r?\n/)
-          .filter((line) => line.startsWith('data:'))
-          .map((line) => line.slice(5).trimStart())
-        if (dataLines.length === 0) {
-          continue
-        }
-        const evt = parseDiscoverySseFrame(dataLines.join('\n'))
-        if (evt && dispatchEvent(evt, handlers)) {
+        if (processSseBlock(block, handlers)) {
           doneCalled = true
         }
       }
     }
 
     buffer += decoder.decode()
-    if (buffer.trim()) {
-      const dataLines = buffer
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trimStart())
-      if (dataLines.length > 0) {
-        const evt = parseDiscoverySseFrame(dataLines.join('\n'))
-        if (evt && dispatchEvent(evt, handlers)) {
-          doneCalled = true
-        }
-      }
+    if (buffer.trim() && processSseBlock(buffer, handlers)) {
+      doneCalled = true
     }
   } finally {
     reader.releaseLock()

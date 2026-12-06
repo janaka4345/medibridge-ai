@@ -129,7 +129,7 @@ export async function removeSavedDoctorBookmark(
   }
 }
 
-export async function transferGuestThreads(): Promise<GuestTransferResponse> {
+export async function transferGuestSession(): Promise<GuestTransferResponse> {
   const data = await apiJson<unknown>('/api/discovery/guest-transfer', {
     method: 'POST',
   })

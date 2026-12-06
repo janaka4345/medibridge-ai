@@ -31,11 +31,13 @@ import {
   DISCOVERY_SAVED_DOCTORS_QUERY_KEY,
   DISCOVERY_THREADS_QUERY_KEY,
   EMPTY_INTAKE,
+  generateUuidV7,
 } from './types'
 import type {
   ChatMessage,
   DegradedCardPayload,
   DiscoveryIntake,
+  IntakeCardPayload,
   IntakeEditPatch,
   SafetyCardPayload,
   ShortlistCardPayload,
@@ -48,6 +50,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useIdentity } from '@/features/auth/auth-provider'
 import { ExternalRedirectModal } from '@/features/directory/external-redirect-modal'
 import type { ExternalRedirectTarget } from '@/features/directory/types'
+import { ApiError } from '@/lib/api-client'
 
 const STARTER_PROMPTS = [
   'Itchy skin rash in Colombo for 3 days',
@@ -55,18 +58,21 @@ const STARTER_PROMPTS = [
   'Persistent knee joint pain in Kandy',
 ] as const
 
-function generateThreadId(): string {
-  if (
-    typeof crypto !== 'undefined' &&
-    typeof crypto.randomUUID === 'function'
-  ) {
-    return crypto.randomUUID()
+const MAX_CLARIFICATION_TURNS = 2
+
+function toPlainEnglishStreamError(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 428) {
+      return 'Please confirm the notices at the top of the page before continuing.'
+    }
+    if (err.status === 429) {
+      return 'You have reached the temporary message limit. Please wait a moment or browse the Doctor & Hospital Directory directly.'
+    }
+    if (err.status === 401 || err.status === 403) {
+      return 'Your session has expired. Please refresh the page or sign in again.'
+    }
   }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.floor(Math.random() * 16)
-    const v = c === 'x' ? r : (r & 0x3) | 0x8
-    return v.toString(16)
-  })
+  return 'We could not reach our guided assistant right now. Please try again in a moment or use the Doctor & Hospital Directory.'
 }
 
 function hydrateThreadMessages(
@@ -88,7 +94,7 @@ function hydrateThreadMessages(
         id: `${turn.id}-assistant`,
         role: 'assistant',
         text: turn.assistantText,
-        entryMode: turn.entryMode === 'intake_edit' ? 'intake_edit' : 'message',
+        entryMode: turn.entryMode,
         createdAt: turn.createdAt,
       })
     }
@@ -113,12 +119,13 @@ export function DiscoveryWorkspace({
   const queryClient = useQueryClient()
 
   const [threadId, setThreadId] = useState<string>(
-    () => initialThreadId || generateThreadId(),
+    () => initialThreadId || generateUuidV7(),
   )
   const [hasTurns, setHasTurns] = useState(Boolean(initialThreadId))
   const [messages, setMessages] = useState<Array<ChatMessage>>([])
   const [draftMessage, setDraftMessage] = useState('')
   const [intake, setIntake] = useState<DiscoveryIntake>(EMPTY_INTAKE)
+  const [clarificationTurnsUsed, setClarificationTurnsUsed] = useState(0)
   const [safety, setSafety] = useState<SafetyCardPayload | null>(null)
   const [specialties, setSpecialties] = useState<SpecialtiesCardPayload | null>(
     null,
@@ -208,12 +215,14 @@ export function DiscoveryWorkspace({
       if (latestTurn) {
         setSafety(latestTurn.safety)
         setIntake(latestTurn.intake.intake)
+        setClarificationTurnsUsed(latestTurn.intake.clarification_turns_used)
         setSpecialties(latestTurn.specialties)
         setShortlist(latestTurn.shortlist)
         setDegraded(latestTurn.degraded)
       } else {
         setSafety(null)
         setIntake(EMPTY_INTAKE)
+        setClarificationTurnsUsed(0)
         setSpecialties(null)
         setShortlist(null)
         setDegraded(null)
@@ -251,11 +260,12 @@ export function DiscoveryWorkspace({
 
   function handleStartNewConversation() {
     abortRef.current?.abort()
-    setThreadId(generateThreadId())
+    setThreadId(generateUuidV7())
     setHasTurns(false)
     setMessages([])
     setDraftMessage('')
     setIntake(EMPTY_INTAKE)
+    setClarificationTurnsUsed(0)
     setSafety(null)
     setSpecialties(null)
     setShortlist(null)
@@ -301,8 +311,9 @@ export function DiscoveryWorkspace({
           setIsClarifyingEmergency(false)
         }
       },
-      onIntake: (nextIntake: { intake: DiscoveryIntake }) => {
+      onIntake: (nextIntake: IntakeCardPayload) => {
         setIntake(nextIntake.intake)
+        setClarificationTurnsUsed(nextIntake.clarification_turns_used)
       },
       onSpecialties: (nextSpecialties: SpecialtiesCardPayload) => {
         setSpecialties(nextSpecialties)
@@ -367,11 +378,7 @@ export function DiscoveryWorkspace({
       if (err instanceof DOMException && err.name === 'AbortError') {
         return
       }
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'We could not complete your request right now. Please try again or use the doctor directory.'
-      setStreamError(message)
+      setStreamError(toPlainEnglishStreamError(err))
     } finally {
       setIsStreaming(false)
       setIsUpdatingIntake(false)
@@ -681,6 +688,27 @@ export function DiscoveryWorkspace({
                 ))
               )}
 
+              {clarificationTurnsUsed > 0 &&
+              !specialties &&
+              !isEmergencyActive &&
+              !degraded ? (
+                <div
+                  role="status"
+                  className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-xs text-foreground"
+                >
+                  <p className="font-medium">
+                    Quick follow-up (
+                    {Math.min(clarificationTurnsUsed, MAX_CLARIFICATION_TURNS)}{' '}
+                    of {MAX_CLARIFICATION_TURNS})
+                  </p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    Share a few more details about your main symptoms or how
+                    long they have lasted so we can suggest the most relevant
+                    specialties.
+                  </p>
+                </div>
+              ) : null}
+
               {isClarifyingEmergency ? (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
                   Please describe what you are experiencing now (or remove the
@@ -826,14 +854,16 @@ export function DiscoveryWorkspace({
                   </div>
                 ) : null}
 
-                {/* Editable Structured Intake Card */}
-                <HealthSummaryCard
-                  intake={intake}
-                  disabled={!hasConsented || isStreaming}
-                  isUpdating={isUpdatingIntake}
-                  canSubmitEdit={hasTurns}
-                  onSubmitPatch={handleSubmitIntakePatch}
-                />
+                {/* Pinned Editable Structured Intake Card */}
+                <div className="lg:sticky lg:top-0 lg:z-10">
+                  <HealthSummaryCard
+                    intake={intake}
+                    disabled={!hasConsented || isStreaming}
+                    isUpdating={isUpdatingIntake}
+                    canSubmitEdit={hasTurns}
+                    onSubmitPatch={handleSubmitIntakePatch}
+                  />
+                </div>
 
                 {/* Specialty Navigation Chips */}
                 {specialties && specialties.items.length > 0 ? (

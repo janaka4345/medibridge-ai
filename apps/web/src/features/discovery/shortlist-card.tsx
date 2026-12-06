@@ -151,23 +151,29 @@ export function ShortlistCard({
                                 : formatUpdatedAgo(sched.last_observed_at)}
                             </span>
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onOpenRedirect({
-                                  doctorName: doctor.canonical_name,
-                                  hospitalName: hospitalLabel,
-                                  destinationUrl: destination,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
-                            >
-                              Book on hospital site
-                              <ExternalLink
-                                className="size-3"
-                                aria-hidden="true"
-                              />
-                            </button>
+                            {destination ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenRedirect({
+                                    doctorName: doctor.canonical_name,
+                                    hospitalName: hospitalLabel,
+                                    destinationUrl: destination,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                              >
+                                Book on hospital site
+                                <ExternalLink
+                                  className="size-3"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                Contact hospital to book
+                              </span>
+                            )}
                           </div>
                         </div>
                       )

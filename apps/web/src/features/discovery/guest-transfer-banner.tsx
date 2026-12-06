@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, CheckCircle2, X } from 'lucide-react'
 import { useState } from 'react'
 
-import { transferGuestThreads } from './api'
+import { transferGuestSession } from './api'
 import { DISCOVERY_THREADS_QUERY_KEY } from './types'
 import { Button } from '@/components/ui/button'
 import { useIdentity } from '@/features/auth/auth-provider'
@@ -15,7 +15,7 @@ export function GuestTransferBanner() {
   const [transferredCount, setTransferredCount] = useState<number | null>(null)
 
   const transferMutation = useMutation({
-    mutationFn: transferGuestThreads,
+    mutationFn: transferGuestSession,
     onSuccess: async (result) => {
       setTransferredCount(result.transferredThreadCount)
       await Promise.all([

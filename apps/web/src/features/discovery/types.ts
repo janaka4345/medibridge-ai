@@ -164,7 +164,7 @@ export const threadSummarySchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   turnCount: z.number().int(),
-  lastSafetyOutcome: z.string().nullable(),
+  lastSafetyOutcome: safetyOutcomeSchema.nullable(),
 })
 export type ThreadSummary = z.infer<typeof threadSummarySchema>
 
@@ -175,7 +175,7 @@ export const threadListResponseSchema = z.object({
 export const turnRecordSchema = z.object({
   id: z.string(),
   turnIndex: z.number().int(),
-  entryMode: z.string(),
+  entryMode: z.enum(['message', 'intake_edit']).catch('message'),
   userMessage: z.string(),
   safety: safetyCardPayloadSchema,
   intake: intakeCardPayloadSchema,
@@ -319,3 +319,33 @@ export const DISCOVERY_SAVED_DOCTORS_QUERY_KEY = [
   'discovery',
   'saved-doctors',
 ] as const
+
+/** Generate an RFC 9562 UUIDv7 for time-ordered discovery thread IDs (ADR-0005). */
+export function generateUuidV7(): string {
+  const bytes = new Uint8Array(16)
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.getRandomValues === 'function'
+  ) {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
+
+  const nowMs = BigInt(Date.now())
+  bytes[0] = Number((nowMs >> 40n) & 0xffn)
+  bytes[1] = Number((nowMs >> 32n) & 0xffn)
+  bytes[2] = Number((nowMs >> 24n) & 0xffn)
+  bytes[3] = Number((nowMs >> 16n) & 0xffn)
+  bytes[4] = Number((nowMs >> 8n) & 0xffn)
+  bytes[5] = Number(nowMs & 0xffn)
+
+  // Version 7 (0111) and RFC 4122/9562 variant (10xx)
+  bytes[6] = (bytes[6] & 0x0f) | 0x70
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}

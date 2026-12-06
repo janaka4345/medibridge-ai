@@ -34,8 +34,10 @@ class MediBridgeBaseSpider(Spider):
 
         if self.crawl_mode == "fixture":
             settings = get_crawler_settings()
-            if settings.app_env == "production":
-                raise RuntimeError("Fixture crawl mode is forbidden in production")
+            if settings.app_env not in ("local", "dev", "test"):
+                raise RuntimeError(
+                    f"Fixture crawl mode is forbidden in app_env='{settings.app_env}'"
+                )
 
     def fixture_dir(self) -> Path:
         crawler_root = Path(__file__).resolve().parents[3]

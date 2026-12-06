@@ -91,7 +91,8 @@ def test_unapproved_data_source_cannot_be_dispatched(clearance: str) -> None:
     assert store.status_history[-1][0] == "failed"
 
 
-def test_fixture_mode_is_blocked_in_production() -> None:
+@pytest.mark.parametrize("env", ["staging", "production"])
+def test_fixture_mode_is_blocked_in_staging_and_production(env: str) -> None:
     source = _make_source(legal_clearance_status="approved", crawl_mode="fixture")
     run = CrawlRunRecord(id=uuid4(), source_id=source.id, status="queued", crawl_mode="fixture")
     store = FakeCrawlerStore(source=source, run=run)
@@ -102,7 +103,7 @@ def test_fixture_mode_is_blocked_in_production() -> None:
         execute_crawl_run(
             run.id,
             store=store,
-            settings=CrawlerSettings(app_env="production"),
+            settings=CrawlerSettings(app_env=env),  # type: ignore[arg-type]
             subprocess_runner=lambda cmd: (spawned.append(cmd), 0)[1],
             reconcile_caller=lambda run_id: reconciled.append(run_id),
         )

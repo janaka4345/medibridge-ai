@@ -20,6 +20,7 @@ from app.modules.ingestion.interface import (
     ingestion_admin_router,
     ingestion_internal_router,
     sweep_stale_crawl_runs,
+    validate_ingestion_startup_config,
 )
 from app.modules.safety.interface import (
     redact_pii,
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     validate_identity_startup_config(settings)
     validate_safety_startup_config(settings)
+    validate_ingestion_startup_config(settings)
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(

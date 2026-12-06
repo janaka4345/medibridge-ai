@@ -1,6 +1,24 @@
 import pytest
 
 from app.modules.ingestion.domain.reconcile import compute_doctor_diff, compute_hospital_diff
+from app.modules.ingestion.interface import validate_ingestion_startup_config
+from app.shared.config import Settings
+
+
+@pytest.mark.unit
+def test_validate_ingestion_startup_config_fails_closed_outside_local_test() -> None:
+    validate_ingestion_startup_config(Settings(app_env="local"))
+    validate_ingestion_startup_config(Settings(app_env="test"))
+
+    with pytest.raises(RuntimeError, match="INTERNAL_API_TOKEN"):
+        validate_ingestion_startup_config(Settings(app_env="staging"))
+
+    with pytest.raises(RuntimeError, match="INTERNAL_API_TOKEN"):
+        validate_ingestion_startup_config(Settings(app_env="production"))
+
+    validate_ingestion_startup_config(
+        Settings(app_env="production", internal_api_token="strong-prod-secret")
+    )
 
 
 @pytest.mark.unit

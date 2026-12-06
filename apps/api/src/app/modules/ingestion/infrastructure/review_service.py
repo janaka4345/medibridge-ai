@@ -35,6 +35,32 @@ class StagedChangeReviewService:
             )
         return change
 
+    async def _resolve_source_and_create_aliases(
+        self,
+        *,
+        change: StagedChange,
+        actor_user_id: UUID,
+        reason: str,
+        action_label: str,
+        base_codes: Sequence[str],
+        new_specialty_aliases: Sequence[tuple[str, str]],
+    ) -> tuple[str, list[str]]:
+        source = await self._repo.get_data_source_by_id(change.source_id)
+        source_label = source.name if source is not None else "Hospital Directory"
+        source_hint = source.code if source is not None else None
+        mapped_codes = list(base_codes)
+        for alias_label, specialty_code in new_specialty_aliases:
+            await self._catalog.create_specialty_alias(
+                actor_user_id=actor_user_id,
+                specialty_code=specialty_code,
+                alias=alias_label,
+                source_hint=source_hint,
+                reason=f"Mapped during staged change {action_label}: {reason}",
+            )
+            if specialty_code not in mapped_codes:
+                mapped_codes.append(specialty_code)
+        return source_label, mapped_codes
+
     async def approve_staged_change(
         self,
         change_id: UUID,
@@ -45,26 +71,20 @@ class StagedChangeReviewService:
         new_specialty_aliases: Sequence[tuple[str, str]] = (),
     ) -> StagedChange:
         change = await self._require_pending_change(change_id)
-        source = await self._repo.get_data_source_by_id(change.source_id)
-        source_label = source.name if source is not None else "Hospital Directory"
-        source_hint = source.code if source is not None else None
         payload = change.proposed_payload
-
-        mapped_codes: list[str] = list(
+        base_codes = (
             specialty_codes_override
             if specialty_codes_override is not None
             else change.resolved_specialty_codes
         )
-        for alias_label, specialty_code in new_specialty_aliases:
-            await self._catalog.create_specialty_alias(
-                actor_user_id=actor_user_id,
-                specialty_code=specialty_code,
-                alias=alias_label,
-                source_hint=source_hint,
-                reason=f"Mapped during staged change approval: {reason}",
-            )
-            if specialty_code not in mapped_codes:
-                mapped_codes.append(specialty_code)
+        source_label, mapped_codes = await self._resolve_source_and_create_aliases(
+            change=change,
+            actor_user_id=actor_user_id,
+            reason=reason,
+            action_label="approval",
+            base_codes=base_codes,
+            new_specialty_aliases=new_specialty_aliases,
+        )
 
         if change.entity_type == StagedEntityType.DOCTOR_PROFILE:
             if not mapped_codes:
@@ -127,22 +147,15 @@ class StagedChangeReviewService:
             raise InvalidIngestionStateError(
                 "Merge action is only supported for doctor_profile staged changes"
             )
-        source = await self._repo.get_data_source_by_id(change.source_id)
-        source_label = source.name if source is not None else "Hospital Directory"
-        source_hint = source.code if source is not None else None
         payload = change.proposed_payload
-
-        mapped_codes = list(change.resolved_specialty_codes)
-        for alias_label, specialty_code in new_specialty_aliases:
-            await self._catalog.create_specialty_alias(
-                actor_user_id=actor_user_id,
-                specialty_code=specialty_code,
-                alias=alias_label,
-                source_hint=source_hint,
-                reason=f"Mapped during staged change merge: {reason}",
-            )
-            if specialty_code not in mapped_codes:
-                mapped_codes.append(specialty_code)
+        source_label, mapped_codes = await self._resolve_source_and_create_aliases(
+            change=change,
+            actor_user_id=actor_user_id,
+            reason=reason,
+            action_label="merge",
+            base_codes=change.resolved_specialty_codes,
+            new_specialty_aliases=new_specialty_aliases,
+        )
 
         applied_id = await self._catalog.apply_merged_doctor(
             actor_user_id=actor_user_id,

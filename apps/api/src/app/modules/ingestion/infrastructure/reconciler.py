@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +22,8 @@ from app.modules.ingestion.domain.reconcile import (
     compute_hospital_diff,
 )
 from app.modules.ingestion.infrastructure.repository import IngestionRepository
+
+ReconcileOutcome = Literal["suppressed", "heartbeat", "staged"]
 
 
 class IngestionReconciler:
@@ -89,7 +92,38 @@ class IngestionReconciler:
             unmapped_specialty_count=unmapped_specialty_count,
         )
 
-    async def _reconcile_doctor_item(self, item: StagedItem) -> tuple[str, int]:
+    async def _stage_change(
+        self,
+        *,
+        item: StagedItem,
+        change_type: StagedChangeType,
+        matched_entity_id: UUID | None,
+        match_method: str | None,
+        duplicate_candidates: list[dict[str, Any]],
+        diff_fields: dict[str, dict[str, Any]],
+        resolved_specialty_codes: list[str],
+        unmapped_specialty_labels: list[str],
+    ) -> tuple[ReconcileOutcome, int]:
+        await self._repo.create_staged_change(
+            crawl_run_id=item.crawl_run_id,
+            staged_item_id=item.id,
+            source_id=item.source_id,
+            entity_type=item.entity_type,
+            external_source_key=item.external_source_key,
+            change_type=change_type,
+            matched_entity_id=matched_entity_id,
+            match_method=match_method,
+            duplicate_candidates=duplicate_candidates,
+            proposed_payload=item.payload,
+            diff_fields=diff_fields,
+            resolved_specialty_codes=resolved_specialty_codes,
+            unmapped_specialty_labels=unmapped_specialty_labels,
+        )
+        await self._repo.mark_staged_item_status(item.id, StagedItemIngestStatus.RECONCILED)
+        await self._session.commit()
+        return "staged", len(unmapped_specialty_labels)
+
+    async def _reconcile_doctor_item(self, item: StagedItem) -> tuple[ReconcileOutcome, int]:
         payload = item.payload
         canonical_name = str(payload.get("canonical_name") or "").strip()
         slmc_number = payload.get("slmc_number")
@@ -156,24 +190,16 @@ class IngestionReconciler:
                 await self._session.commit()
                 return "heartbeat", 0
 
-            await self._repo.create_staged_change(
-                crawl_run_id=item.crawl_run_id,
-                staged_item_id=item.id,
-                source_id=item.source_id,
-                entity_type=item.entity_type,
-                external_source_key=item.external_source_key,
+            return await self._stage_change(
+                item=item,
                 change_type=StagedChangeType.UPDATE,
                 matched_entity_id=existing.id,
                 match_method=match.match_method,
                 duplicate_candidates=[],
-                proposed_payload=payload,
                 diff_fields=diffs,
                 resolved_specialty_codes=resolved_codes_list,
                 unmapped_specialty_labels=unmapped_labels,
             )
-            await self._repo.mark_staged_item_status(item.id, StagedItemIngestStatus.RECONCILED)
-            await self._session.commit()
-            return "staged", len(unmapped_labels)
 
         if match.candidates:
             candidate_dicts = [
@@ -184,45 +210,29 @@ class IngestionReconciler:
                 }
                 for c in match.candidates
             ]
-            await self._repo.create_staged_change(
-                crawl_run_id=item.crawl_run_id,
-                staged_item_id=item.id,
-                source_id=item.source_id,
-                entity_type=item.entity_type,
-                external_source_key=item.external_source_key,
+            return await self._stage_change(
+                item=item,
                 change_type=StagedChangeType.DUPLICATE_CANDIDATE,
                 matched_entity_id=None,
                 match_method="pg_trgm",
                 duplicate_candidates=candidate_dicts,
-                proposed_payload=payload,
                 diff_fields={},
                 resolved_specialty_codes=resolved_codes_list,
                 unmapped_specialty_labels=unmapped_labels,
             )
-            await self._repo.mark_staged_item_status(item.id, StagedItemIngestStatus.RECONCILED)
-            await self._session.commit()
-            return "staged", len(unmapped_labels)
 
-        await self._repo.create_staged_change(
-            crawl_run_id=item.crawl_run_id,
-            staged_item_id=item.id,
-            source_id=item.source_id,
-            entity_type=item.entity_type,
-            external_source_key=item.external_source_key,
+        return await self._stage_change(
+            item=item,
             change_type=StagedChangeType.NEW,
             matched_entity_id=None,
             match_method=None,
             duplicate_candidates=[],
-            proposed_payload=payload,
             diff_fields={},
             resolved_specialty_codes=resolved_codes_list,
             unmapped_specialty_labels=unmapped_labels,
         )
-        await self._repo.mark_staged_item_status(item.id, StagedItemIngestStatus.RECONCILED)
-        await self._session.commit()
-        return "staged", len(unmapped_labels)
 
-    async def _reconcile_hospital_item(self, item: StagedItem) -> tuple[str, int]:
+    async def _reconcile_hospital_item(self, item: StagedItem) -> tuple[ReconcileOutcome, int]:
         payload = item.payload
         hospital_name = str(payload.get("hospital_name") or "").strip()
         branch_name = payload.get("branch_name")
@@ -251,40 +261,24 @@ class IngestionReconciler:
                 await self._session.commit()
                 return "heartbeat", 0
 
-            await self._repo.create_staged_change(
-                crawl_run_id=item.crawl_run_id,
-                staged_item_id=item.id,
-                source_id=item.source_id,
-                entity_type=item.entity_type,
-                external_source_key=item.external_source_key,
+            return await self._stage_change(
+                item=item,
                 change_type=StagedChangeType.UPDATE,
                 matched_entity_id=existing.id,
                 match_method="hospital_name",
                 duplicate_candidates=[],
-                proposed_payload=payload,
                 diff_fields=diffs,
                 resolved_specialty_codes=[],
                 unmapped_specialty_labels=[],
             )
-            await self._repo.mark_staged_item_status(item.id, StagedItemIngestStatus.RECONCILED)
-            await self._session.commit()
-            return "staged", 0
 
-        await self._repo.create_staged_change(
-            crawl_run_id=item.crawl_run_id,
-            staged_item_id=item.id,
-            source_id=item.source_id,
-            entity_type=item.entity_type,
-            external_source_key=item.external_source_key,
+        return await self._stage_change(
+            item=item,
             change_type=StagedChangeType.NEW,
             matched_entity_id=None,
             match_method=None,
             duplicate_candidates=[],
-            proposed_payload=payload,
             diff_fields={},
             resolved_specialty_codes=[],
             unmapped_specialty_labels=[],
         )
-        await self._repo.mark_staged_item_status(item.id, StagedItemIngestStatus.RECONCILED)
-        await self._session.commit()
-        return "staged", 0

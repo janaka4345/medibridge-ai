@@ -434,9 +434,11 @@ async def trigger_crawl_run(
         )
 
     effective_mode = body.crawlMode or source.crawl_mode
-    if effective_mode == CrawlMode.FIXTURE and settings.app_env == "production":
+    if effective_mode == CrawlMode.FIXTURE and settings.app_env not in ("local", "dev", "test"):
         raise _translate_ingestion_error(
-            InvalidIngestionStateError("Fixture crawl mode is forbidden in production")
+            InvalidIngestionStateError(
+                f"Fixture crawl mode is forbidden in app_env='{settings.app_env}'"
+            )
         )
 
     run = await repo.create_crawl_run(

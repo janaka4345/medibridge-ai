@@ -1924,12 +1924,15 @@ class CatalogRepository:
                 reason=reason,
             )
         else:
-            updates: dict[str, Any] = {
-                "canonical_name": canonical_name,
-                "title": title,
-                "qualifications_text": qualifications_text,
-                "photo_url": photo_url,
-            }
+            updates: dict[str, Any] = {}
+            if canonical_name and canonical_name.strip():
+                updates["canonical_name"] = canonical_name
+            if title is not None:
+                updates["title"] = title
+            if qualifications_text is not None:
+                updates["qualifications_text"] = qualifications_text
+            if photo_url is not None:
+                updates["photo_url"] = photo_url
             if slmc_number:
                 updates["slmc_number"] = slmc_number
             doctor = await self.update_doctor(
@@ -1947,28 +1950,56 @@ class CatalogRepository:
         )
         await self._session.commit()
 
-        if hospital_name:
-            hosp = await self.find_hospital_for_ingestion(
-                hospital_name=hospital_name, branch_name=branch_name
-            )
-            if hosp is not None:
-                await self.upsert_doctor_hospital(
-                    doctor_id=doctor.id,
-                    hospital_id=hosp.id,
-                    booking_url=booking_url,
-                    consultation_notes=None,
-                    source_id=source_id,
-                    source_label=source_label,
-                    source_url=source_url,
-                    last_observed_at=observed_at,
-                    is_active=True,
-                    actor_user_id=actor_user_id,
-                    reason=reason,
-                )
+        await self._upsert_hospital_affiliation_if_matched(
+            doctor_id=doctor.id,
+            hospital_name=hospital_name,
+            branch_name=branch_name,
+            booking_url=booking_url,
+            source_id=source_id,
+            source_label=source_label,
+            source_url=source_url,
+            observed_at=observed_at,
+            actor_user_id=actor_user_id,
+            reason=reason,
+        )
 
         hydrated = await self.get_doctor_by_id(doctor.id, include_inactive=True)
         assert hydrated is not None
         return hydrated
+
+    async def _upsert_hospital_affiliation_if_matched(
+        self,
+        *,
+        doctor_id: UUID,
+        hospital_name: str | None,
+        branch_name: str | None,
+        booking_url: str | None,
+        source_id: UUID,
+        source_label: str,
+        source_url: str,
+        observed_at: datetime,
+        actor_user_id: UUID,
+        reason: str,
+    ) -> None:
+        if not hospital_name:
+            return
+        hosp = await self.find_hospital_for_ingestion(
+            hospital_name=hospital_name, branch_name=branch_name
+        )
+        if hosp is not None:
+            await self.upsert_doctor_hospital(
+                doctor_id=doctor_id,
+                hospital_id=hosp.id,
+                booking_url=booking_url,
+                consultation_notes=None,
+                source_id=source_id,
+                source_label=source_label,
+                source_url=source_url,
+                last_observed_at=observed_at,
+                is_active=True,
+                actor_user_id=actor_user_id,
+                reason=reason,
+            )
 
     async def apply_merged_doctor_staged_change(
         self,
@@ -2048,24 +2079,18 @@ class CatalogRepository:
         )
         await self._session.commit()
 
-        if hospital_name:
-            hosp = await self.find_hospital_for_ingestion(
-                hospital_name=hospital_name, branch_name=branch_name
-            )
-            if hosp is not None:
-                await self.upsert_doctor_hospital(
-                    doctor_id=row.id,
-                    hospital_id=hosp.id,
-                    booking_url=booking_url,
-                    consultation_notes=None,
-                    source_id=source_id,
-                    source_label=source_label,
-                    source_url=source_url,
-                    last_observed_at=observed_at,
-                    is_active=True,
-                    actor_user_id=actor_user_id,
-                    reason=reason,
-                )
+        await self._upsert_hospital_affiliation_if_matched(
+            doctor_id=row.id,
+            hospital_name=hospital_name,
+            branch_name=branch_name,
+            booking_url=booking_url,
+            source_id=source_id,
+            source_label=source_label,
+            source_url=source_url,
+            observed_at=observed_at,
+            actor_user_id=actor_user_id,
+            reason=reason,
+        )
 
         hydrated = await self.get_doctor_by_id(row.id, include_inactive=True)
         assert hydrated is not None
@@ -2102,18 +2127,20 @@ class CatalogRepository:
                 actor_user_id=actor_user_id,
                 reason=reason,
             )
+        raw_updates: dict[str, Any] = {
+            "name_i18n": {"en": hospital_name} if hospital_name else None,
+            "branch_name": branch_name,
+            "address": address,
+            "city": city,
+            "district": district,
+            "phone": phone,
+            "website_url": website_url,
+            "default_booking_url": default_booking_url,
+        }
+        filtered_updates = {k: v for k, v in raw_updates.items() if v is not None}
         return await self.update_hospital(
             matched_hospital_id,
-            updates={
-                "name_i18n": {"en": hospital_name},
-                "branch_name": branch_name,
-                "address": address,
-                "city": city,
-                "district": district,
-                "phone": phone,
-                "website_url": website_url,
-                "default_booking_url": default_booking_url,
-            },
+            updates=filtered_updates,
             actor_user_id=actor_user_id,
             reason=reason,
         )

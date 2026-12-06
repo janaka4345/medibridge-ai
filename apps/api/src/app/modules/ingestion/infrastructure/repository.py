@@ -416,7 +416,7 @@ async def sweep_stale_running_crawl_runs(
     stale_after_seconds: int = 1800,
     now: datetime | None = None,
 ) -> int:
-    """Mark stale/orphaned 'running' Crawl Runs as 'failed' during API lifespan startup."""
+    """Mark stale/orphaned 'running'/'reconciling' Crawl Runs as 'failed' on API startup."""
     current = now or datetime.now(UTC)
     cutoff = current - timedelta(seconds=stale_after_seconds)
     async with session_factory() as session:
@@ -424,7 +424,9 @@ async def sweep_stale_running_crawl_runs(
             update(CrawlRunORM)
             .where(
                 and_(
-                    CrawlRunORM.status == CrawlRunStatus.RUNNING.value,
+                    CrawlRunORM.status.in_(
+                        (CrawlRunStatus.RUNNING.value, CrawlRunStatus.RECONCILING.value)
+                    ),
                     CrawlRunORM.updated_at < cutoff,
                 )
             )
@@ -437,3 +439,22 @@ async def sweep_stale_running_crawl_runs(
         )
         await session.commit()
         return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def list_orphaned_ingested_crawl_run_ids(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> list[UUID]:
+    """Return Crawl Run IDs stuck in 'ingested' after a missed internal reconcile callback."""
+    async with session_factory() as session:
+        rows = (
+            (
+                await session.execute(
+                    select(CrawlRunORM.id)
+                    .where(CrawlRunORM.status == CrawlRunStatus.INGESTED.value)
+                    .order_by(CrawlRunORM.created_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return list(rows)

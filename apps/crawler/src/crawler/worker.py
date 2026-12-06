@@ -114,8 +114,11 @@ def execute_crawl_run(
         active_store.mark_run_failed(crawl_run_id, msg)
         raise CrawlRunExecutionError(msg)
 
-    if run.crawl_mode == "fixture" and cfg.app_env == "production":
-        msg = "Refusing to run crawl in fixture mode: fixture mode is forbidden in production"
+    if run.crawl_mode == "fixture" and cfg.app_env not in ("local", "dev", "test"):
+        msg = (
+            "Refusing to run crawl in fixture mode: "
+            f"fixture mode is forbidden in app_env='{cfg.app_env}'"
+        )
         active_store.mark_run_failed(crawl_run_id, msg)
         raise CrawlRunExecutionError(msg)
 

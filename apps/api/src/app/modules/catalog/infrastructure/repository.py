@@ -258,6 +258,31 @@ class CatalogRepository:
         result = await self._session.execute(stmt)
         return [_to_specialty(row) for row in result.scalars().all()]
 
+    async def list_specialty_aliases(
+        self,
+        *,
+        specialty_code: str | None = None,
+    ) -> list[SpecialtyAlias]:
+        stmt = (
+            select(SpecialtyAliasORM, SpecialtyORM.code)
+            .join(SpecialtyORM, SpecialtyORM.id == SpecialtyAliasORM.specialty_id)
+            .order_by(SpecialtyORM.code.asc(), SpecialtyAliasORM.alias.asc())
+        )
+        if specialty_code is not None and specialty_code.strip():
+            stmt = stmt.where(func.lower(SpecialtyORM.code) == specialty_code.strip().lower())
+        rows = (await self._session.execute(stmt)).all()
+        return [
+            SpecialtyAlias(
+                id=alias_row.id,
+                specialty_id=alias_row.specialty_id,
+                specialty_code=spec_code,
+                alias=alias_row.alias,
+                normalized_alias=alias_row.normalized_alias,
+                source_hint=alias_row.source_hint,
+            )
+            for alias_row, spec_code in rows
+        ]
+
     async def resolve_specialty_codes(
         self, codes_or_aliases: Sequence[str]
     ) -> dict[str, Specialty]:
@@ -753,6 +778,36 @@ class CatalogRepository:
             return None
         hydrated = await self._hydrate_doctors([row], now=ref_now)
         return hydrated[0] if hydrated else None
+
+    async def list_doctors_for_admin(
+        self,
+        *,
+        query: str | None = None,
+        publication_status: PublicationStatus | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        now: datetime | None = None,
+    ) -> list[DoctorProfile]:
+        ref_now = now or datetime.now(UTC)
+        stmt = select(DoctorORM).where(DoctorORM.merged_into_doctor_id.is_(None))
+        if publication_status is not None:
+            stmt = stmt.where(DoctorORM.publication_status == publication_status.value)
+        if query is not None and query.strip():
+            needle = f"%{query.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    DoctorORM.canonical_name.ilike(needle),
+                    DoctorORM.normalized_name.ilike(needle),
+                    DoctorORM.slmc_number.ilike(needle),
+                )
+            )
+        stmt = stmt.order_by(DoctorORM.canonical_name.asc()).offset(offset).limit(limit)
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return await self._hydrate_doctors(
+            rows,
+            now=ref_now,
+            include_expired_schedules=True,
+        )
 
     async def get_doctors_by_ids(
         self,

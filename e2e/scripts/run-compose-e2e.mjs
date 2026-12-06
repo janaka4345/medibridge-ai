@@ -68,6 +68,23 @@ try {
   ])
 
   run('docker', ['compose', 'exec', '-T', 'api', 'alembic', 'upgrade', 'head'])
+  run('docker', ['compose', 'exec', '-T', 'api', 'python', '-m', 'app.cli.seed_e2e'])
+  run('docker', [
+    'compose',
+    'exec',
+    '-T',
+    'api',
+    'python',
+    '-m',
+    'app.modules.identity.cli',
+    'grant-role',
+    '--clerk-user-id',
+    'e2e_catalog_admin',
+    '--role',
+    'catalog_administrator',
+    '--reason',
+    'E2E catalog admin bootstrap',
+  ])
 
   run('pnpm', ['exec', 'playwright', 'test', ...playwrightArgs], {
     cwd: e2eDir,

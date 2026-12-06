@@ -97,11 +97,15 @@ test.describe('Manual Directory, External Redirect Modal, and Catalog Admin CRUD
         page.getByRole('heading', { name: 'Catalog Administration', level: 1 }),
       ).toBeVisible()
 
+      const createReason = `E2E test doctor creation ${uniqueSuffix}`
+      const updateReason = `E2E title update ${uniqueSuffix}`
+      const suppressReason = `E2E PDPA opt-out request ${uniqueSuffix}`
+
       // 1. Create doctor
       await page.getByRole('button', { name: /add doctor/i }).click()
       await page.getByLabel(/full name/i).fill(doctorName)
       await page.getByLabel(/primary specialty/i).selectOption('dermatology')
-      await page.getByLabel(/reason for change/i).fill('E2E test doctor creation')
+      await page.getByLabel(/reason for change/i).fill(createReason)
       await page.getByRole('button', { name: /create doctor/i }).click()
 
       const doctorCard = page
@@ -112,7 +116,7 @@ test.describe('Manual Directory, External Redirect Modal, and Catalog Admin CRUD
       // 2. Edit doctor
       await doctorCard.getByRole('button', { name: /^edit$/i }).click()
       await page.getByLabel(/role or title/i).fill(updatedTitle)
-      await page.getByLabel(/reason for change/i).fill('E2E title update')
+      await page.getByLabel(/reason for change/i).fill(updateReason)
       await page.getByRole('button', { name: /save changes/i }).click()
 
       await expect(doctorCard.getByText(updatedTitle)).toBeVisible()
@@ -129,21 +133,33 @@ test.describe('Manual Directory, External Redirect Modal, and Catalog Admin CRUD
         doctorCard.getByText('Verified Specialist (SLMC)'),
       ).toBeVisible()
 
-      // 4. PDPA opt-out suppression
+      // 4. PDPA opt-out suppression (scrubs PII and replaces canonicalName with tombstone label)
       await doctorCard.getByRole('button', { name: /opt-out removal/i }).click()
-      await page
-        .getByLabel(/reason for removal/i)
-        .fill('E2E PDPA opt-out request')
+      await page.getByLabel(/reason for removal/i).fill(suppressReason)
+      const suppressResponsePromise = page.waitForResponse(
+        (res) =>
+          res.url().includes('/suppress-opt-out') &&
+          res.request().method() === 'POST',
+      )
       await page
         .getByRole('button', { name: /confirm opt-out removal/i })
         .click()
+      const suppressResponse = await suppressResponsePromise
+      expect(suppressResponse.ok()).toBe(true)
+      const suppressedDoctor = (await suppressResponse.json()) as {
+        canonicalName: string
+      }
 
-      await expect(doctorCard.getByText('Opt-Out Removed')).toBeVisible()
+      await expect(doctorCard).toHaveCount(0)
+      const suppressedCard = page
+        .getByTestId('admin-doctor-row')
+        .filter({ hasText: suppressedDoctor.canonicalName })
+      await expect(suppressedCard.getByText('Opt-Out Removed')).toBeVisible()
 
       // 5. Verify catalog_revisions recorded in Change History tab
       await page.getByRole('tab', { name: /change history/i }).click()
-      await expect(page.getByText('E2E PDPA opt-out request')).toBeVisible()
-      await expect(page.getByText('E2E title update')).toBeVisible()
+      await expect(page.getByText(suppressReason)).toBeVisible()
+      await expect(page.getByText(updateReason)).toBeVisible()
     } finally {
       await context.close()
     }

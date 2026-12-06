@@ -1,5 +1,7 @@
 """Public facade for the identity module (ADR-0001)."""
 
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.identity.application.ports import (
@@ -21,6 +23,7 @@ from app.modules.identity.domain.models import (
     ConsentRecordInfo,
     ConsentStatus,
     GuestSessionInfo,
+    GuestTransferClaimStatus,
     IdentityUser,
     Role,
     RoleAuditAction,
@@ -39,6 +42,7 @@ from app.modules.identity.infrastructure.hooks import (
     register_user_deactivated_hook,
 )
 from app.modules.identity.infrastructure.repository import IdentityRepository
+from app.modules.identity.infrastructure.security import GUEST_COOKIE_NAME, GuestCookieSigner
 from app.modules.identity.presentation.dependencies import (
     get_current_actor,
     get_current_user,
@@ -79,7 +83,38 @@ async def ensure_user_role(
     return True
 
 
+def resolve_guest_cookie_credentials(
+    raw_cookie: str | None,
+    *,
+    signing_key: str,
+) -> tuple[UUID, str] | None:
+    """Verify a signed guest session cookie and return (session_id, token_hash) or None."""
+    if not raw_cookie:
+        return None
+    signer = GuestCookieSigner(signing_key)
+    session_id = signer.verify(raw_cookie)
+    if session_id is None:
+        return None
+    return session_id, signer.hash_token(raw_cookie)
+
+
+async def claim_guest_session_for_transfer(
+    session: AsyncSession,
+    *,
+    session_id: UUID,
+    token_hash: str,
+    target_user_id: UUID,
+) -> tuple[GuestTransferClaimStatus, GuestSessionInfo | None]:
+    """Lock and claim an unexpired GuestSession for atomic ownership transfer (no commit)."""
+    return await IdentityRepository(session).claim_guest_session_for_transfer(
+        session_id=session_id,
+        token_hash=token_hash,
+        target_user_id=target_user_id,
+    )
+
+
 __all__ = [
+    "GUEST_COOKIE_NAME",
     "ActorContext",
     "AuthVerifier",
     "ConsentRecordInfo",
@@ -88,6 +123,7 @@ __all__ = [
     "ContentIsolationViolationError",
     "GuestSessionInfo",
     "GuestThreadPurgeHook",
+    "GuestTransferClaimStatus",
     "IdentityDomainError",
     "IdentityUser",
     "Role",
@@ -99,6 +135,7 @@ __all__ = [
     "UserDeactivatedHook",
     "VerifiedTokenClaims",
     "assert_no_self_approval",
+    "claim_guest_session_for_transfer",
     "clear_guest_purge_hooks",
     "clear_user_deactivated_hooks",
     "ensure_user_role",
@@ -111,6 +148,7 @@ __all__ = [
     "require_active_consent",
     "require_patient_content_access",
     "require_roles",
+    "resolve_guest_cookie_credentials",
     "run_guest_purge_loop",
     "validate_identity_startup_config",
 ]

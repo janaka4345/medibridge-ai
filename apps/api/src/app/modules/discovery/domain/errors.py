@@ -22,6 +22,13 @@ class ModelProviderTimeoutError(ModelProviderError):
         super().__init__(message, retryable=True)
 
 
+class ModelProviderRateLimitError(ModelProviderError):
+    """Raised when the upstream model provider returns a rate-limit error."""
+
+    def __init__(self, message: str = "Model provider rate limit exceeded") -> None:
+        super().__init__(message, retryable=True)
+
+
 class TurnBudgetExceededError(DiscoveryDomainError):
     """Raised when a turn exceeds its wall-clock or LLM-call budget."""
 

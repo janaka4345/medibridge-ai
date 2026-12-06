@@ -6,7 +6,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.modules.catalog.interface import catalog_router
-from app.modules.discovery.interface import register_discovery_guest_purge_hook
+from app.modules.discovery.interface import (
+    discovery_router,
+    register_discovery_guest_purge_hook,
+    setup_discovery_checkpointer,
+)
 from app.modules.identity.interface import (
     identity_router,
     run_guest_purge_loop,
@@ -34,6 +38,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         get_async_sessionmaker(),
         database_url=settings.database_url,
     )
+    if settings.app_env != "test":
+        await setup_discovery_checkpointer(settings.database_url)
     purge_task: asyncio.Task[None] | None = None
     if settings.app_env != "test" and settings.guest_purge_interval_seconds > 0:
         purge_task = asyncio.create_task(
@@ -59,6 +65,7 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(identity_router)
     app.include_router(catalog_router)
     app.include_router(safety_router)
+    app.include_router(discovery_router)
 
 
 def create_app() -> FastAPI:

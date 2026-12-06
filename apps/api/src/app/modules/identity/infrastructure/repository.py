@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.identity.domain.models import (
     ConsentRecordInfo,
     GuestSessionInfo,
+    GuestTransferClaimStatus,
     IdentityUser,
     Role,
     RoleAuditAction,
@@ -291,3 +292,36 @@ class IdentityRepository:
         deleted_ids = list(result.scalars().all())
         await self._session.commit()
         return len(deleted_ids)
+
+    async def claim_guest_session_for_transfer(
+        self,
+        *,
+        session_id: UUID,
+        token_hash: str,
+        target_user_id: UUID,
+        now: datetime | None = None,
+    ) -> tuple[GuestTransferClaimStatus, GuestSessionInfo | None]:
+        """Lock and claim an unexpired, untransferred GuestSession within the caller's transaction.
+
+        Does NOT commit so the caller can atomically transfer owned resources before committing.
+        """
+        reference = now or datetime.now(UTC)
+        result = await self._session.execute(
+            select(GuestSessionORM)
+            .where(
+                GuestSessionORM.id == session_id,
+                GuestSessionORM.token_hash == token_hash,
+            )
+            .with_for_update()
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            return ("not_found", None)
+        if row.transferred_to_user_id is not None:
+            return ("already_transferred", _to_guest_session(row))
+        if row.expires_at <= reference:
+            return ("expired", _to_guest_session(row))
+
+        row.transferred_to_user_id = target_user_id
+        await self._session.flush()
+        return ("claimed", _to_guest_session(row))

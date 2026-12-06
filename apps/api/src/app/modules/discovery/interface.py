@@ -28,9 +28,16 @@ from app.modules.discovery.application.ports import (
     RateLimiter,
     SafetyGateway,
 )
+from app.modules.discovery.application.streaming import (
+    AI_SDK_UI_STREAM_HEADERS,
+    SSE_DONE_FRAME,
+    format_sse_event,
+    stream_discovery_turn,
+)
 from app.modules.discovery.domain.errors import (
     DiscoveryDomainError,
     ModelProviderError,
+    ModelProviderRateLimitError,
     ModelProviderTimeoutError,
     RateLimitExceededError,
     TurnBudgetExceededError,
@@ -81,6 +88,10 @@ from app.modules.discovery.infrastructure.rate_limiter import (
     RateLimitConfig,
     RedisSlidingWindowRateLimiter,
 )
+from app.modules.discovery.infrastructure.repository import (
+    DiscoveryRepository,
+    ThreadSummaryRecord,
+)
 from app.modules.discovery.infrastructure.tracing import (
     build_agent_address,
     build_langsmith_anonymizer,
@@ -89,6 +100,11 @@ from app.modules.discovery.infrastructure.tracing import (
     discovery_tracing_context,
     should_enable_tracing,
 )
+from app.modules.discovery.presentation.routes import (
+    get_discovery_model_provider,
+    get_discovery_rate_limiter,
+)
+from app.modules.discovery.presentation.routes import router as discovery_router
 from app.modules.identity.interface import register_guest_purge_hook
 from app.modules.safety.interface import redact_pii, sanitize_telemetry_payload
 from app.shared.config import Settings
@@ -146,7 +162,9 @@ def build_turn_bounds_from_settings(settings: Settings) -> TurnBounds:
 
 
 __all__ = [
+    "AI_SDK_UI_STREAM_HEADERS",
     "CANONICAL_SPECIALTY_CODES",
+    "SSE_DONE_FRAME",
     "AssertionScore",
     "CanonicalSpecialtyOption",
     "CatalogGateway",
@@ -154,6 +172,7 @@ __all__ = [
     "DegradedCardPayload",
     "DiscoveryDomainError",
     "DiscoveryIntake",
+    "DiscoveryRepository",
     "DiscoveryThreadRepository",
     "DiscoveryTurnResult",
     "EntryModeStr",
@@ -163,6 +182,7 @@ __all__ = [
     "IntakeExtractionOutput",
     "ModelProvider",
     "ModelProviderError",
+    "ModelProviderRateLimitError",
     "ModelProviderTimeoutError",
     "OpenAIModelProvider",
     "ProseGuardrailCheck",
@@ -181,6 +201,7 @@ __all__ = [
     "SpecialtiesCardPayload",
     "SpecialtyItemPayload",
     "SpecialtyRankingOutput",
+    "ThreadSummaryRecord",
     "TurnBounds",
     "TurnBudgetExceededError",
     "UserModeStr",
@@ -193,8 +214,12 @@ __all__ = [
     "build_trace_metadata",
     "build_turn_bounds_from_settings",
     "build_turn_input",
+    "discovery_router",
     "discovery_tracing_context",
+    "format_sse_event",
     "generate_uuid7",
+    "get_discovery_model_provider",
+    "get_discovery_rate_limiter",
     "grade_assertion",
     "isolate_untrusted_patient_text",
     "load_golden_dataset",
@@ -206,5 +231,6 @@ __all__ = [
     "run_graph_turn",
     "setup_discovery_checkpointer",
     "should_enable_tracing",
+    "stream_discovery_turn",
     "trace_discovery_turn",
 ]

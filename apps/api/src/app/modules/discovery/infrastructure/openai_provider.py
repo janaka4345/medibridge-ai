@@ -11,7 +11,11 @@ from langsmith.wrappers import wrap_openai
 from pydantic import ValidationError
 
 from app.modules.discovery.application.ports import CanonicalSpecialtyOption, ModelProvider
-from app.modules.discovery.domain.errors import ModelProviderError, ModelProviderTimeoutError
+from app.modules.discovery.domain.errors import (
+    ModelProviderError,
+    ModelProviderRateLimitError,
+    ModelProviderTimeoutError,
+)
 from app.modules.discovery.domain.models import (
     DiscoveryIntake,
     IntakeExtractionOutput,
@@ -118,7 +122,7 @@ class OpenAIModelProvider:
         except openai.APITimeoutError as exc:
             raise ModelProviderTimeoutError(str(exc)) from exc
         except openai.RateLimitError as exc:
-            raise ModelProviderError(str(exc), retryable=True) from exc
+            raise ModelProviderRateLimitError(str(exc)) from exc
         except openai.APIStatusError as exc:
             retryable = exc.status_code >= 500 or exc.status_code == 429
             raise ModelProviderError(str(exc), retryable=retryable) from exc

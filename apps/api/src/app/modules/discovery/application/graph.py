@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, TypedDict, TypeVar, cast
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -18,6 +18,7 @@ from app.modules.discovery.application.ports import (
 )
 from app.modules.discovery.domain.errors import (
     ModelProviderError,
+    ModelProviderRateLimitError,
     ModelProviderTimeoutError,
     TurnBudgetExceededError,
 )
@@ -122,6 +123,8 @@ def _degraded_reason_for_error(exc: Exception) -> str:
         return "turn_budget_exceeded"
     if isinstance(exc, ModelProviderTimeoutError):
         return "model_timeout"
+    if isinstance(exc, ModelProviderRateLimitError):
+        return "rate_limited"
     return "model_unavailable"
 
 
@@ -726,27 +729,11 @@ def build_turn_input(
     return payload
 
 
-async def run_graph_turn(
-    compiled_graph: Any,
-    *,
+def build_turn_result_from_state(
     thread_id: str,
-    user_message: str,
-    entry_mode: EntryModeStr = "message",
-    edited_intake: DiscoveryIntake | None = None,
-    run_metadata: dict[str, Any] | None = None,
+    raw: Mapping[str, Any],
 ) -> DiscoveryTurnResult:
-    """Invoke a compiled discovery StateGraph for one turn on `thread_id`."""
-    turn_input = build_turn_input(
-        user_message=user_message,
-        entry_mode=entry_mode,
-        edited_intake=edited_intake,
-    )
-    config: dict[str, Any] = {
-        "configurable": {"thread_id": thread_id},
-        "metadata": {"thread_id": thread_id, **(run_metadata or {})},
-    }
-    raw = cast(DiscoveryGraphState, await compiled_graph.ainvoke(turn_input, config=config))
-
+    """Hydrate a typed DiscoveryTurnResult from raw LangGraph state."""
     safety_raw = raw.get("safety")
     safety = (
         SafetyCardPayload.model_validate(safety_raw)
@@ -777,14 +764,37 @@ async def run_graph_turn(
         specialties=specialties,
         shortlist=shortlist,
         degraded=degraded,
-        assistant_text=raw.get("assistant_text", ""),
-        trajectory_nodes=tuple(raw.get("trajectory_nodes", ())),
+        assistant_text=str(raw.get("assistant_text") or ""),
+        trajectory_nodes=tuple(raw.get("trajectory_nodes") or ()),
         clarification_turns_used=int(raw.get("clarification_turns_used", 0)),
         awaiting_clarification=bool(raw.get("awaiting_clarification", False)),
         llm_calls_used=int(raw.get("llm_calls_used", 0)),
         guardrail_passed=bool(raw.get("guardrail_passed", False)),
         guardrail_retried=bool(raw.get("guardrail_retried", False)),
-        guardrail_violations=tuple(raw.get("guardrail_violations", ())),
+        guardrail_violations=tuple(raw.get("guardrail_violations") or ()),
         ruleset_version=raw.get("ruleset_version"),
         degraded_reason=raw.get("degraded_reason"),
     )
+
+
+async def run_graph_turn(
+    compiled_graph: Any,
+    *,
+    thread_id: str,
+    user_message: str,
+    entry_mode: EntryModeStr = "message",
+    edited_intake: DiscoveryIntake | None = None,
+    run_metadata: dict[str, Any] | None = None,
+) -> DiscoveryTurnResult:
+    """Invoke a compiled discovery StateGraph for one turn on `thread_id`."""
+    turn_input = build_turn_input(
+        user_message=user_message,
+        entry_mode=entry_mode,
+        edited_intake=edited_intake,
+    )
+    config: dict[str, Any] = {
+        "configurable": {"thread_id": thread_id},
+        "metadata": {"thread_id": thread_id, **(run_metadata or {})},
+    }
+    raw = cast(DiscoveryGraphState, await compiled_graph.ainvoke(turn_input, config=config))
+    return build_turn_result_from_state(thread_id, raw)

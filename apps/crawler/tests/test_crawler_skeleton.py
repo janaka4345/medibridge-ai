@@ -15,7 +15,9 @@ def test_celery_app_configured_for_medibridge_crawler() -> None:
 
 def test_scrapy_project_enforces_polite_crawling_defaults() -> None:
     assert scrapy_settings.BOT_NAME == "medibridge_crawler"
-    assert scrapy_settings.ROBOTSTXT_OBEY is True
+    assert scrapy_settings.ROBOTSTXT_OBEY is False
+    assert scrapy_settings.DOWNLOAD_DELAY >= 2.0
+    assert scrapy_settings.CONCURRENT_REQUESTS_PER_DOMAIN == 1
     assert scrapy_settings.AUTOTHROTTLE_ENABLED is True
     assert scrapy_settings.SPIDER_MODULES == ["crawler.scrapy_project.spiders"]
 

@@ -36,7 +36,9 @@ test.describe('Discovery routine flow', () => {
 
     const doctorCards = page.getByTestId('discovery-doctor-card')
     await expect(doctorCards.first()).toBeVisible()
-    await expect(page.getByText('Dr. Ruwan Jayawardena')).toBeVisible()
+    await expect(
+      doctorCards.getByRole('heading', { name: 'Dr. Ruwan Jayawardena' }),
+    ).toBeVisible()
 
     // Zero engineering jargon across the workspace
     const bodyText = await page.locator('main').innerText()

@@ -6,6 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from app.modules.catalog.infrastructure import orm as _catalog_orm  # noqa: F401
 from app.modules.discovery.infrastructure import orm as _discovery_orm  # noqa: F401
 from app.modules.identity.infrastructure import orm as _identity_orm  # noqa: F401
+from app.modules.ingestion.infrastructure import orm as _ingestion_orm  # noqa: F401
 from app.modules.safety.infrastructure import orm as _safety_orm  # noqa: F401
 from app.shared.config import get_settings
 from app.shared.db.base import Base

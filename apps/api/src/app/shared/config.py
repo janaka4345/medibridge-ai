@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     langsmith_agent_environment: Literal["local", "development", "staging", "production"] = "local"
     langsmith_tracing_sampling_rate: float = 1.0
 
+    # Ingestion internal callback & crash-recovery settings (ADR-0004, ADR-0006)
+    internal_api_token: str = "local-dev-insecure-internal-api-token-change-me"
+    crawl_run_stale_timeout_seconds: int = 1800
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

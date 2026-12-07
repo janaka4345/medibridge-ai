@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import {
   ClipboardCheck,
   History,
+  Inbox,
   LogOut,
   Search,
   Shield,
@@ -85,10 +86,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ) : null}
 
               {showCatalogAdmin ? (
-                <Link to="/admin/catalog" className={NAV_LINK_CLASS}>
-                  <Shield className="size-3.5" aria-hidden="true" />
-                  Catalog Admin
-                </Link>
+                <>
+                  <Link to="/admin/catalog" className={NAV_LINK_CLASS}>
+                    <Shield className="size-3.5" aria-hidden="true" />
+                    Catalog Admin
+                  </Link>
+                  <Link to="/admin/ingestion" className={NAV_LINK_CLASS}>
+                    <Inbox className="size-3.5" aria-hidden="true" />
+                    Review Queue
+                  </Link>
+                </>
               ) : null}
 
               {showClinicalReview ? (

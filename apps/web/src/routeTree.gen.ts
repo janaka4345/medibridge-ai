@@ -15,6 +15,7 @@ import { Route as ClinicalRouteRouteImport } from './routes/clinical/route'
 import { Route as DirectoryRouteImport } from './routes/directory'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as AdminCatalogRouteImport } from './routes/admin/catalog'
+import { Route as AdminIngestionRouteImport } from './routes/admin/ingestion'
 import { Route as ClinicalReviewRouteImport } from './routes/clinical/review'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +48,11 @@ const AdminCatalogRoute = AdminCatalogRouteImport.update({
   path: '/catalog',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminIngestionRoute = AdminIngestionRouteImport.update({
+  id: '/ingestion',
+  path: '/ingestion',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const ClinicalReviewRoute = ClinicalReviewRouteImport.update({
   id: '/review',
   path: '/review',
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
+  '/admin/ingestion': typeof AdminIngestionRoute
   '/clinical/review': typeof ClinicalReviewRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
+  '/admin/ingestion': typeof AdminIngestionRoute
   '/clinical/review': typeof ClinicalReviewRoute
 }
 export interface FileRoutesById {
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
+  '/admin/ingestion': typeof AdminIngestionRoute
   '/clinical/review': typeof ClinicalReviewRoute
 }
 export interface FileRouteTypes {
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/directory'
     | '/history'
     | '/admin/catalog'
+    | '/admin/ingestion'
     | '/clinical/review'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -99,6 +109,7 @@ export interface FileRouteTypes {
     | '/directory'
     | '/history'
     | '/admin/catalog'
+    | '/admin/ingestion'
     | '/clinical/review'
   id:
     | '__root__'
@@ -108,6 +119,7 @@ export interface FileRouteTypes {
     | '/directory'
     | '/history'
     | '/admin/catalog'
+    | '/admin/ingestion'
     | '/clinical/review'
   fileRoutesById: FileRoutesById
 }
@@ -163,6 +175,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCatalogRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/ingestion': {
+      id: '/admin/ingestion'
+      path: '/ingestion'
+      fullPath: '/admin/ingestion'
+      preLoaderRoute: typeof AdminIngestionRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/clinical/review': {
       id: '/clinical/review'
       path: '/review'
@@ -175,10 +194,12 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteRouteChildren {
   AdminCatalogRoute: typeof AdminCatalogRoute
+  AdminIngestionRoute: typeof AdminIngestionRoute
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminCatalogRoute: AdminCatalogRoute,
+  AdminIngestionRoute: AdminIngestionRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

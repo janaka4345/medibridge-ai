@@ -12,19 +12,31 @@ interface RuntimeConfigPayload {
 
 test.describe('MediBridge AI @smoke', () => {
   test(
-    'backend readiness and runtime config endpoints return valid JSON',
+    'runtime config returns valid JSON and health probes match target boundary',
     { tag: '@smoke' },
-    async ({ request }) => {
-      const readyzResponse = await request.get('/readyz')
-      expect(readyzResponse.status()).toBe(200)
-      const readyzBody = await readyzResponse.json()
-      expect(readyzBody).toEqual({
-        status: 'ready',
-        checks: {
-          database: 'ok',
-          redis: 'ok',
-        },
-      })
+    async ({ request, baseURL }) => {
+      const targetUrl = new URL(baseURL ?? 'http://localhost:3000')
+      const isLocalTarget =
+        targetUrl.hostname === 'localhost' || targetUrl.hostname === '127.0.0.1'
+
+      if (isLocalTarget) {
+        const readyzResponse = await request.get('/readyz')
+        expect(readyzResponse.status()).toBe(200)
+        const readyzBody = await readyzResponse.json()
+        expect(readyzBody).toEqual({
+          status: 'ready',
+          checks: {
+            database: 'ok',
+            redis: 'ok',
+          },
+        })
+      } else {
+        // On public HTTPS (dev behind Caddy), /healthz and /readyz remain private/internal (ADR-0006)
+        const healthzResponse = await request.get('/healthz')
+        expect(healthzResponse.status()).toBe(404)
+        const readyzResponse = await request.get('/readyz')
+        expect(readyzResponse.status()).toBe(404)
+      }
 
       const configResponse = await request.get('/api/config')
       expect(configResponse.status()).toBe(200)

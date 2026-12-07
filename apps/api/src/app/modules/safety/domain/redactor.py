@@ -34,6 +34,12 @@ _EXPLICIT_NAME_RE = re.compile(
     r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})"
 )
 
+# Embedded XML-isolated raw patient messages (must never leave process in logs or traces)
+_PATIENT_MESSAGE_TAG_RE = re.compile(
+    r"<patient_message>.*?</patient_message>",
+    re.DOTALL | re.IGNORECASE,
+)
+
 # Keys whose values contain raw symptom / patient free text and must be excluded from logs
 RAW_HEALTH_TEXT_KEYS: frozenset[str] = frozenset(
     {
@@ -49,8 +55,11 @@ RAW_HEALTH_TEXT_KEYS: frozenset[str] = frozenset(
 
 
 def redact_pii(text: str) -> str:
-    """Strip Sri Lankan phone numbers, NICs, emails, addresses, and explicit names from text."""
-    redacted = _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    """Strip embedded patient messages, SL phone numbers, NICs, emails, addresses, and names."""
+    redacted = _PATIENT_MESSAGE_TAG_RE.sub(
+        "<patient_message>[REDACTED_PATIENT_MESSAGE]</patient_message>", text
+    )
+    redacted = _EMAIL_RE.sub("[REDACTED_EMAIL]", redacted)
     redacted = _SL_NIC_RE.sub("[REDACTED_NIC]", redacted)
     redacted = _SL_PHONE_RE.sub("[REDACTED_PHONE]", redacted)
     redacted = _SL_ADDRESS_RE.sub("[REDACTED_ADDRESS]", redacted)

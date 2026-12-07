@@ -83,6 +83,34 @@ def test_langsmith_anonymizer_redacts_pii_and_strips_raw_symptom_text() -> None:
 
 
 @pytest.mark.unit
+def test_langsmith_anonymizer_strips_embedded_patient_message_xml_from_openai_messages() -> None:
+    anonymizer = build_langsmith_anonymizer(
+        pii_redactor=redact_pii,
+        payload_sanitizer=sanitize_telemetry_payload,
+    )
+
+    payload = {
+        "messages": [
+            {"role": "system", "content": "You are a structured intake extractor."},
+            {
+                "role": "user",
+                "content": (
+                    "Previous intake: null\n"
+                    "<patient_message>Severe crushing chest pain radiating to left arm, "
+                    "NIC 921234567V</patient_message>"
+                ),
+            },
+        ],
+    }
+
+    redacted = anonymizer(payload)
+    user_content = redacted["messages"][1]["content"]
+    assert "crushing chest pain" not in user_content
+    assert "921234567V" not in user_content
+    assert "[REDACTED_PATIENT_MESSAGE]" in user_content
+
+
+@pytest.mark.unit
 def test_langsmith_agent_address_and_stable_metadata() -> None:
     settings = Settings(
         app_env="dev",

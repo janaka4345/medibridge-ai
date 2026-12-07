@@ -196,6 +196,17 @@ def test_global_domain_denylist_middleware_respects_spider_allowed_domains_and_f
         is None
     )
 
+    # Misconfigured spider.allowed_domains cannot expand beyond ALLOWLISTED_V1_DOMAINS
+    class MisconfiguredSpider:
+        allowed_domains = ["evil.example.com", "durdans.com"]
+        crawl_mode = "live"
+
+    with pytest.raises(IgnoreRequest, match="not allowlisted"):
+        middleware.process_request(
+            Request("https://evil.example.com/doctors"),
+            spider=MisconfiguredSpider(),  # type: ignore[arg-type]
+        )
+
 
 def test_drift_guard_trips_on_zero_items_50pct_drop_or_20pct_invalid() -> None:
     # 1. Zero scraped items

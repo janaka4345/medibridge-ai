@@ -43,12 +43,14 @@ def is_allowlisted_url(url: str, allowed_domains: Iterable[str] | None = None) -
         return False
     if _matches_domain(hostname, DENYLISTED_DOMAINS):
         return False
-    effective = (
-        tuple(d.lower().rstrip(".") for d in allowed_domains if d)
-        if allowed_domains
-        else ALLOWLISTED_V1_DOMAINS
-    )
-    return _matches_domain(hostname, effective)
+    # Global hardcoded v1 allowlist is always enforced; spider.allowed_domains can only narrow it.
+    if not _matches_domain(hostname, ALLOWLISTED_V1_DOMAINS):
+        return False
+    if allowed_domains:
+        spider_domains = tuple(d.lower().rstrip(".") for d in allowed_domains if d)
+        if spider_domains and not _matches_domain(hostname, spider_domains):
+            return False
+    return True
 
 
 class GlobalDomainDenylistMiddleware:

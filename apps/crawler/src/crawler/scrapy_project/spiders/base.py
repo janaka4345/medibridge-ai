@@ -1,11 +1,27 @@
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin
 
 from scrapy.http import HtmlResponse, Request, Response
 from scrapy.spiders import Spider
 
 from crawler.config import get_crawler_settings
+from crawler.middlewares import is_denylisted_url
+
+
+def clean_text(value: str | None) -> str | None:
+    if not value:
+        return None
+    cleaned = " ".join(value.split()).strip()
+    return cleaned or None
+
+
+def resolve_safe_url(base_url: str, href: str | None, *, fallback: str | None) -> str | None:
+    if not href:
+        return fallback
+    candidate = urljoin(base_url, href)
+    return fallback if is_denylisted_url(candidate) else candidate
 
 
 class MediBridgeBaseSpider(Spider):

@@ -39,13 +39,6 @@ def load_merged_trust_certificates(pinned_ca_path: Path | str | None = None) -> 
     return certs
 
 
-def resolve_default_pinned_ca_path(filename: str) -> Path | None:
-    """Return apps/crawler/certs/<filename> if present, else None (strict system CAs only)."""
-    crawler_root = Path(__file__).resolve().parents[2]
-    candidate = crawler_root / "certs" / filename
-    return candidate if candidate.is_file() else None
-
-
 @implementer(IPolicyForHTTPS)
 class PinnedCABundleContextFactory:
     """Scrapy/Twisted HTTPS policy enforcing strict TLS with optional pinned intermediate CAs."""

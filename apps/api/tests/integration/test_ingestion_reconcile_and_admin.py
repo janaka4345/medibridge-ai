@@ -573,3 +573,112 @@ async def test_seed_v1_data_sources_seeds_four_sources_with_nawaloka_pending_rev
     # Nawaloka MUST remain pending_review and disabled by default
     assert by_code["nawaloka"][3] == "pending_review"
     assert by_code["nawaloka"][4] is False
+
+
+@pytest.mark.integration
+async def test_fixture_mode_crawl_run_end_to_end_populates_staged_changes() -> None:
+    """Run real Ninewells Scrapy spider in fixture mode as crawler_writer and reconcile."""
+    import os
+    import subprocess
+    from pathlib import Path
+
+    await _truncate_ingestion_and_catalog()
+    session_factory = get_async_sessionmaker()
+
+    async with session_factory() as session:
+        await seed_canonical_specialties_and_aliases(session)
+        await seed_v1_data_sources(session, approve_fixture_sources=True)
+        source_id = (
+            await session.execute(
+                text("SELECT id FROM ingestion.data_sources WHERE code = 'ninewells'")
+            )
+        ).scalar_one()
+        run_id = uuid4()
+        await session.execute(
+            text(
+                "INSERT INTO ingestion.crawl_runs (id, source_id, status, crawl_mode) "
+                "VALUES (:r, :s, 'running', 'fixture')"
+            ),
+            {"r": run_id, "s": source_id},
+        )
+        await session.commit()
+
+    crawler_dir = Path(__file__).resolve().parents[3] / "crawler"
+    scrapy_bin = (
+        crawler_dir / ".venv" / "Scripts" / "scrapy.exe"
+        if os.name == "nt"
+        else crawler_dir / ".venv" / "bin" / "scrapy"
+    )
+    assert scrapy_bin.is_file(), f"Expected crawler virtualenv scrapy binary at {scrapy_bin}"
+
+    base_url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+    scheme, rest = base_url.split("://", 1)
+    _, host_and_db = rest.split("@", 1)
+    crawler_db_url = f"{scheme}://crawler_writer:crawler_password@{host_and_db}"
+
+    env = {
+        **os.environ,
+        "APP_ENV": "test",
+        "CRAWLER_DATABASE_URL": crawler_db_url,
+    }
+    completed = subprocess.run(
+        [
+            str(scrapy_bin),
+            "crawl",
+            "ninewells",
+            "-a",
+            f"crawl_run_id={run_id}",
+            "-a",
+            f"source_id={source_id}",
+            "-a",
+            "source_code=ninewells",
+            "-a",
+            "crawl_mode=fixture",
+            "--loglevel=WARNING",
+        ],
+        cwd=crawler_dir,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, f"Scrapy failed: {completed.stderr}"
+
+    # Trigger Phase-2 reconcile via internal API endpoint
+    test_settings = _make_test_settings()
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        reconcile_resp = await client.post(
+            f"/internal/ingestion/crawl-runs/{run_id}/reconcile",
+            headers={"X-Internal-Token": test_settings.internal_api_token},
+        )
+        assert reconcile_resp.status_code == 200, reconcile_resp.text
+        rec_body = reconcile_resp.json()
+        assert rec_body["status"] == "completed"
+        assert rec_body["stagedChangesCreated"] == 8
+        assert rec_body["unmappedSpecialtyCount"] == 0
+
+    async with session_factory() as session:
+        run_row = (
+            await session.execute(
+                text(
+                    "SELECT status, items_scraped, items_skipped_non_doctor "
+                    "FROM ingestion.crawl_runs WHERE id = :r"
+                ),
+                {"r": run_id},
+            )
+        ).one()
+        assert run_row == ("completed", 8, 7)
+
+        pending_count = (
+            await session.execute(
+                text(
+                    "SELECT count(*) FROM ingestion.staged_changes "
+                    "WHERE crawl_run_id = :r AND review_status = 'pending'"
+                ),
+                {"r": run_id},
+            )
+        ).scalar_one()
+        assert pending_count == 8

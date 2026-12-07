@@ -88,13 +88,15 @@ class NinewellsSpider(MediBridgeBaseSpider):
                 extracted.append((header_clean, raw_name))
 
         # Detect same-page normalized_name collisions across sections to disambiguate keys
+        normalized_rows = [
+            (header, raw_name, normalize_sri_lankan_doctor_name(raw_name))
+            for header, raw_name in extracted
+        ]
         name_counts: dict[str, int] = {}
-        for _, raw_name in extracted:
-            norm = normalize_sri_lankan_doctor_name(raw_name)
+        for _, _, norm in normalized_rows:
             name_counts[norm.normalized_name] = name_counts.get(norm.normalized_name, 0) + 1
 
-        for specialty_header, raw_name in extracted:
-            norm = normalize_sri_lankan_doctor_name(raw_name)
+        for specialty_header, raw_name, norm in normalized_rows:
             disambiguator = (
                 specialty_header if name_counts.get(norm.normalized_name, 0) > 1 else None
             )

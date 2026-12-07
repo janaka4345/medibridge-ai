@@ -170,3 +170,28 @@ def test_drift_aborted_run_skips_reconcile_callback() -> None:
 
     assert result["status"] == "drift_aborted"
     assert reconciled == []
+
+
+def test_build_scrapy_command_forwards_crawl_config_overrides() -> None:
+    from crawler.worker import build_scrapy_command
+
+    source = DataSourceRecord(
+        id=uuid4(),
+        code="ninewells",
+        spider_name="ninewells",
+        entity_type="doctor_profile",
+        base_url="https://www.ninewellshospital.lk/consultants-visiting-ninewells/",
+        legal_clearance_status="approved",
+        is_enabled=True,
+        robots_obey=False,
+        crawl_delay_sec=2.0,
+        crawl_mode="fixture",
+        crawl_config={
+            "excluded_specialty_headers": ["Physiotherapist", "Dietician"],
+            "pinned_ca_bundle_path": "certs/nawaloka_ca.pem",
+        },
+    )
+    run = CrawlRunRecord(id=uuid4(), source_id=source.id, status="queued", crawl_mode="fixture")
+    cmd = build_scrapy_command(run=run, source=source)
+    assert "excluded_specialty_headers=Physiotherapist,Dietician" in cmd
+    assert "PINNED_CA_BUNDLE_PATH=certs/nawaloka_ca.pem" in cmd

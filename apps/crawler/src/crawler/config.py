@@ -16,6 +16,16 @@ class CrawlerSettings(BaseSettings):
     crawler_database_url: str = (
         "postgresql+psycopg://crawler_writer:crawler_password@localhost:5432/medibridge"
     )
+    api_base_url: str = "http://localhost:8000"
+    internal_api_token: str = "local-dev-insecure-internal-api-token-change-me"
+    reconcile_timeout_seconds: float = 30.0
+
+    @property
+    def psycopg_database_url(self) -> str:
+        url = self.crawler_database_url
+        if url.startswith("postgresql+psycopg://"):
+            return url.replace("postgresql+psycopg://", "postgresql://", 1)
+        return url
 
 
 @lru_cache

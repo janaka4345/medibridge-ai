@@ -20,7 +20,9 @@ from app.modules.catalog.domain.models import (
     CatalogEntityType,
     CatalogRevision,
     CatalogRevisionAction,
+    DoctorDuplicateCandidate,
     DoctorHospitalAffiliation,
+    DoctorIngestionMatch,
     DoctorProfile,
     DoctorSearchFilters,
     DoctorSearchHit,
@@ -1687,3 +1689,458 @@ class CatalogRepository:
             stmt = stmt.where(CatalogRevisionORM.entity_id == entity_id)
         rows = (await self._session.execute(stmt)).scalars().all()
         return [_to_revision(row) for row in rows]
+
+    # ------------------------------------------------------------------
+    # Ingestion reconciliation & staging support (ADR-0004)
+    # ------------------------------------------------------------------
+
+    async def is_doctor_suppressed_opt_out(
+        self,
+        *,
+        canonical_name: str,
+        slmc_number: str | None = None,
+    ) -> bool:
+        tombstone = compute_suppression_tombstone_hash(canonical_name, slmc_number)
+        conditions = [DoctorORM.suppression_tombstone_hash == tombstone]
+        if slmc_number and slmc_number.strip():
+            conditions.append(
+                and_(
+                    DoctorORM.slmc_number == slmc_number.strip(),
+                    DoctorORM.publication_status == PublicationStatus.SUPPRESSED_OPT_OUT.value,
+                )
+            )
+        found = await self._session.scalar(select(DoctorORM.id).where(or_(*conditions)).limit(1))
+        return found is not None
+
+    async def _resolve_surviving_doctor_id(self, doctor_id: UUID) -> UUID:
+        current_id = doctor_id
+        seen: set[UUID] = set()
+        while current_id not in seen:
+            seen.add(current_id)
+            merged_into = await self._session.scalar(
+                select(DoctorORM.merged_into_doctor_id).where(DoctorORM.id == current_id)
+            )
+            if merged_into is None:
+                return current_id
+            current_id = merged_into
+        return current_id
+
+    async def match_doctor_for_ingestion(
+        self,
+        *,
+        source_id: UUID,
+        external_source_key: str,
+        canonical_name: str,
+        slmc_number: str | None = None,
+        trgm_threshold: float = 0.45,
+    ) -> DoctorIngestionMatch:
+        # Step 1: Exact SLMC number
+        if slmc_number and slmc_number.strip():
+            slmc_doc_id = await self._session.scalar(
+                select(DoctorORM.id).where(DoctorORM.slmc_number == slmc_number.strip())
+            )
+            if slmc_doc_id is not None:
+                surviving_id = await self._resolve_surviving_doctor_id(slmc_doc_id)
+                profile = await self.get_doctor_by_id(surviving_id, include_inactive=True)
+                if profile is not None:
+                    return DoctorIngestionMatch(
+                        matched_doctor=profile,
+                        match_method="slmc_number",
+                    )
+
+        # Step 2: Exact (source_id, external_source_key) link
+        linked_doc_id = await self._session.scalar(
+            select(DoctorSourceLinkORM.doctor_id).where(
+                and_(
+                    DoctorSourceLinkORM.source_id == source_id,
+                    DoctorSourceLinkORM.external_source_key == external_source_key,
+                )
+            )
+        )
+        if linked_doc_id is not None:
+            surviving_id = await self._resolve_surviving_doctor_id(linked_doc_id)
+            profile = await self.get_doctor_by_id(surviving_id, include_inactive=True)
+            if profile is not None:
+                return DoctorIngestionMatch(
+                    matched_doctor=profile,
+                    match_method="source_key",
+                )
+
+        # Step 3: pg_trgm fuzzy name similarity
+        norm_name = normalize_name(canonical_name)
+        if not norm_name:
+            return DoctorIngestionMatch(matched_doctor=None, match_method=None)
+
+        sim_expr = func.similarity(DoctorORM.normalized_name, norm_name)
+        trgm_rows = (
+            await self._session.execute(
+                select(DoctorORM.id, DoctorORM.canonical_name, sim_expr.label("sim"))
+                .where(
+                    and_(
+                        DoctorORM.publication_status != PublicationStatus.SUPPRESSED_OPT_OUT.value,
+                        DoctorORM.merged_into_doctor_id.is_(None),
+                        sim_expr >= trgm_threshold,
+                    )
+                )
+                .order_by(sim_expr.desc())
+                .limit(5)
+            )
+        ).all()
+
+        if trgm_rows:
+            candidates = tuple(
+                DoctorDuplicateCandidate(
+                    doctor_id=row.id,
+                    canonical_name=row.canonical_name,
+                    similarity=round(float(row.sim), 4),
+                )
+                for row in trgm_rows
+            )
+            return DoctorIngestionMatch(
+                matched_doctor=None,
+                match_method="pg_trgm",
+                candidates=candidates,
+            )
+
+        return DoctorIngestionMatch(matched_doctor=None, match_method=None)
+
+    async def find_hospital_for_ingestion(
+        self,
+        *,
+        hospital_name: str,
+        branch_name: str | None = None,
+    ) -> Hospital | None:
+        hospitals = await self.list_hospitals(active_only=False)
+        target_name = normalize_alias(hospital_name)
+        target_branch = normalize_alias(branch_name) if branch_name else None
+        for hospital in hospitals:
+            en_name = normalize_alias(hospital.name_i18n.get("en") or "")
+            hosp_branch = normalize_alias(hospital.branch_name) if hospital.branch_name else None
+            if en_name == target_name and (target_branch is None or hosp_branch == target_branch):
+                return hospital
+        if target_branch is not None:
+            for hospital in hospitals:
+                en_name = normalize_alias(hospital.name_i18n.get("en") or "")
+                if en_name == target_name:
+                    return hospital
+        return None
+
+    async def upsert_doctor_source_link(
+        self,
+        *,
+        source_id: UUID,
+        external_source_key: str,
+        doctor_id: UUID,
+    ) -> None:
+        existing = await self._session.scalar(
+            select(DoctorSourceLinkORM).where(
+                and_(
+                    DoctorSourceLinkORM.source_id == source_id,
+                    DoctorSourceLinkORM.external_source_key == external_source_key,
+                )
+            )
+        )
+        if existing is None:
+            self._session.add(
+                DoctorSourceLinkORM(
+                    id=uuid4(),
+                    source_id=source_id,
+                    external_source_key=external_source_key,
+                    doctor_id=doctor_id,
+                )
+            )
+        else:
+            existing.doctor_id = doctor_id
+        await self._session.flush()
+
+    async def touch_doctor_observation_heartbeat(
+        self,
+        *,
+        doctor_id: UUID,
+        source_id: UUID,
+        hospital_name: str | None,
+        observed_at: datetime,
+    ) -> int:
+        conditions = [
+            DoctorHospitalORM.doctor_id == doctor_id,
+            DoctorHospitalORM.is_active.is_(True),
+        ]
+        if hospital_name:
+            hosp = await self.find_hospital_for_ingestion(hospital_name=hospital_name)
+            if hosp is not None:
+                conditions.append(
+                    or_(
+                        DoctorHospitalORM.source_id == source_id,
+                        DoctorHospitalORM.hospital_id == hosp.id,
+                    )
+                )
+            else:
+                conditions.append(DoctorHospitalORM.source_id == source_id)
+        else:
+            conditions.append(DoctorHospitalORM.source_id == source_id)
+
+        result = await self._session.execute(
+            update(DoctorHospitalORM)
+            .where(and_(*conditions))
+            .values(last_observed_at=observed_at, updated_at=observed_at)
+        )
+        await self._session.commit()
+        return int(getattr(result, "rowcount", 0) or 0)
+
+    async def apply_approved_doctor_staged_change(
+        self,
+        *,
+        actor_user_id: UUID,
+        source_id: UUID,
+        source_label: str,
+        external_source_key: str,
+        source_url: str,
+        matched_doctor_id: UUID | None,
+        canonical_name: str,
+        title: str | None,
+        qualifications_text: str | None,
+        photo_url: str | None,
+        slmc_number: str | None,
+        specialty_codes: Sequence[str],
+        hospital_name: str | None,
+        branch_name: str | None,
+        booking_url: str | None,
+        observed_at: datetime,
+        reason: str,
+    ) -> DoctorProfile:
+        spec_pairs = [(code, idx == 0) for idx, code in enumerate(specialty_codes)]
+        if matched_doctor_id is None:
+            doctor = await self.create_doctor(
+                canonical_name=canonical_name,
+                title=title,
+                qualifications_text=qualifications_text,
+                photo_url=photo_url,
+                slmc_number=slmc_number,
+                slmc_register_type=None,
+                verification_status=VerificationStatus.UNVERIFIED_SOURCED,
+                publication_status=PublicationStatus.ACTIVE,
+                specialty_codes=spec_pairs,
+                actor_user_id=actor_user_id,
+                reason=reason,
+            )
+        else:
+            updates: dict[str, Any] = {}
+            if canonical_name and canonical_name.strip():
+                updates["canonical_name"] = canonical_name
+            if title is not None:
+                updates["title"] = title
+            if qualifications_text is not None:
+                updates["qualifications_text"] = qualifications_text
+            if photo_url is not None:
+                updates["photo_url"] = photo_url
+            if slmc_number:
+                updates["slmc_number"] = slmc_number
+            doctor = await self.update_doctor(
+                matched_doctor_id,
+                updates=updates,
+                specialty_codes=spec_pairs if spec_pairs else None,
+                actor_user_id=actor_user_id,
+                reason=reason,
+            )
+
+        await self.upsert_doctor_source_link(
+            source_id=source_id,
+            external_source_key=external_source_key,
+            doctor_id=doctor.id,
+        )
+        await self._session.commit()
+
+        await self._upsert_hospital_affiliation_if_matched(
+            doctor_id=doctor.id,
+            hospital_name=hospital_name,
+            branch_name=branch_name,
+            booking_url=booking_url,
+            source_id=source_id,
+            source_label=source_label,
+            source_url=source_url,
+            observed_at=observed_at,
+            actor_user_id=actor_user_id,
+            reason=reason,
+        )
+
+        hydrated = await self.get_doctor_by_id(doctor.id, include_inactive=True)
+        assert hydrated is not None
+        return hydrated
+
+    async def _upsert_hospital_affiliation_if_matched(
+        self,
+        *,
+        doctor_id: UUID,
+        hospital_name: str | None,
+        branch_name: str | None,
+        booking_url: str | None,
+        source_id: UUID,
+        source_label: str,
+        source_url: str,
+        observed_at: datetime,
+        actor_user_id: UUID,
+        reason: str,
+    ) -> None:
+        if not hospital_name:
+            return
+        hosp = await self.find_hospital_for_ingestion(
+            hospital_name=hospital_name, branch_name=branch_name
+        )
+        if hosp is not None:
+            await self.upsert_doctor_hospital(
+                doctor_id=doctor_id,
+                hospital_id=hosp.id,
+                booking_url=booking_url,
+                consultation_notes=None,
+                source_id=source_id,
+                source_label=source_label,
+                source_url=source_url,
+                last_observed_at=observed_at,
+                is_active=True,
+                actor_user_id=actor_user_id,
+                reason=reason,
+            )
+
+    async def apply_merged_doctor_staged_change(
+        self,
+        *,
+        actor_user_id: UUID,
+        target_doctor_id: UUID,
+        source_id: UUID,
+        source_label: str,
+        external_source_key: str,
+        source_url: str,
+        title: str | None,
+        qualifications_text: str | None,
+        photo_url: str | None,
+        slmc_number: str | None,
+        specialty_codes: Sequence[str],
+        hospital_name: str | None,
+        branch_name: str | None,
+        booking_url: str | None,
+        observed_at: datetime,
+        reason: str,
+    ) -> DoctorProfile:
+        surviving_id = await self._resolve_surviving_doctor_id(target_doctor_id)
+        row = await self._session.get(DoctorORM, surviving_id)
+        if row is None:
+            raise DoctorNotFoundError(f"Doctor '{target_doctor_id}' not found")
+        if row.publication_status == PublicationStatus.SUPPRESSED_OPT_OUT.value:
+            raise InvalidCatalogStateError("Cannot merge into a PDPA-suppressed doctor record")
+
+        before = _doctor_snapshot(row)
+        if not row.title and title:
+            row.title = title
+        if not row.qualifications_text and qualifications_text:
+            row.qualifications_text = qualifications_text
+        if not row.photo_url and photo_url:
+            row.photo_url = photo_url
+        if not row.slmc_number and slmc_number:
+            row.slmc_number = slmc_number.strip()
+
+        if specialty_codes:
+            existing_spec_ids = set(
+                (
+                    await self._session.execute(
+                        select(DoctorSpecialtyORM.specialty_id).where(
+                            DoctorSpecialtyORM.doctor_id == row.id
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            resolved = await self.resolve_specialty_codes(specialty_codes)
+            for code in specialty_codes:
+                spec = resolved.get(code)
+                if spec is not None and spec.id not in existing_spec_ids:
+                    self._session.add(
+                        DoctorSpecialtyORM(
+                            doctor_id=row.id,
+                            specialty_id=spec.id,
+                            is_primary=len(existing_spec_ids) == 0,
+                        )
+                    )
+                    existing_spec_ids.add(spec.id)
+
+        await self.upsert_doctor_source_link(
+            source_id=source_id,
+            external_source_key=external_source_key,
+            doctor_id=row.id,
+        )
+        await self._record_revision(
+            entity_type=CatalogEntityType.DOCTOR,
+            entity_id=row.id,
+            action=CatalogRevisionAction.MERGE,
+            before_snapshot=before,
+            after_snapshot=_doctor_snapshot(row),
+            actor_user_id=actor_user_id,
+            reason=reason,
+        )
+        await self._session.commit()
+
+        await self._upsert_hospital_affiliation_if_matched(
+            doctor_id=row.id,
+            hospital_name=hospital_name,
+            branch_name=branch_name,
+            booking_url=booking_url,
+            source_id=source_id,
+            source_label=source_label,
+            source_url=source_url,
+            observed_at=observed_at,
+            actor_user_id=actor_user_id,
+            reason=reason,
+        )
+
+        hydrated = await self.get_doctor_by_id(row.id, include_inactive=True)
+        assert hydrated is not None
+        return hydrated
+
+    async def apply_approved_hospital_staged_change(
+        self,
+        *,
+        actor_user_id: UUID,
+        matched_hospital_id: UUID | None,
+        hospital_name: str,
+        branch_name: str | None,
+        address: str | None,
+        city: str | None,
+        district: str | None,
+        phone: str | None,
+        website_url: str | None,
+        default_booking_url: str | None,
+        reason: str,
+    ) -> Hospital:
+        if matched_hospital_id is None:
+            return await self.create_hospital(
+                name_i18n={"en": hospital_name},
+                branch_name=branch_name,
+                address=address,
+                city=city,
+                district=district,
+                province=None,
+                latitude=None,
+                longitude=None,
+                phone=phone,
+                website_url=website_url,
+                default_booking_url=default_booking_url,
+                actor_user_id=actor_user_id,
+                reason=reason,
+            )
+        raw_updates: dict[str, Any] = {
+            "name_i18n": {"en": hospital_name} if hospital_name else None,
+            "branch_name": branch_name,
+            "address": address,
+            "city": city,
+            "district": district,
+            "phone": phone,
+            "website_url": website_url,
+            "default_booking_url": default_booking_url,
+        }
+        filtered_updates = {k: v for k, v in raw_updates.items() if v is not None}
+        return await self.update_hospital(
+            matched_hospital_id,
+            updates=filtered_updates,
+            actor_user_id=actor_user_id,
+            reason=reason,
+        )

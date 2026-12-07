@@ -45,6 +45,9 @@ test.describe('Catalog Administrator Ingestion & Staged Review Workbench', () =>
         nawalokaCard.getByText(/waiting for hospital permission/i),
       ).toBeVisible()
 
+      const sourcesText = await page.locator('main, body').first().innerText()
+      expect(sourcesText).not.toMatch(FORBIDDEN_JARGON)
+
       const durdansCard = page.getByTestId('data-source-card-durdans')
       await expect(durdansCard).toBeVisible()
 

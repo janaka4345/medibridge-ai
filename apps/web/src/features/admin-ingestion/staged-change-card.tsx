@@ -13,6 +13,7 @@ import {
   formatChangeTypeLabel,
   formatReviewStatusLabel,
   formatTimestamp,
+  getReviewStatusBadgeClass,
   getSafeExternalUrl,
   getStagedChangeDisplayName,
   getStagedChangeSpecialtySummary,
@@ -145,13 +146,7 @@ export function StagedChangeCard({
               </p>
             </div>
             <span
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                change.reviewStatus === 'pending'
-                  ? 'bg-amber-100 text-amber-800'
-                  : change.reviewStatus === 'rejected'
-                    ? 'bg-red-100 text-red-800'
-                    : 'bg-emerald-100 text-emerald-800'
-              }`}
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getReviewStatusBadgeClass(change.reviewStatus)}`}
             >
               {statusLabel}
             </span>

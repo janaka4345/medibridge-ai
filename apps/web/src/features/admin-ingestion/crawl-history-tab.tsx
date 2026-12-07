@@ -105,11 +105,11 @@ export function CrawlHistoryTab({
                         ? 'Layout alert: this hospital website may have changed its page design.'
                         : 'This website check did not complete.'}
                     </p>
-                    {run.errorSummary ? (
-                      <p className="mt-1 text-[11px] text-amber-900">
-                        {run.errorSummary}
-                      </p>
-                    ) : null}
+                    <p className="mt-1 text-[11px] text-amber-900">
+                      {isDrift
+                        ? 'Automatic updates were paused to protect the public directory. Ask the operations team to confirm the hospital page layout before retrying.'
+                        : 'No changes were published to the public directory. You can retry the check from the Hospital Websites tab.'}
+                    </p>
                   </div>
                 ) : null}
 

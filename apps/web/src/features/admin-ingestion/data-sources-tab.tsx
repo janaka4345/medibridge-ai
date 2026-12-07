@@ -105,12 +105,6 @@ export function DataSourcesTab({
                   </dd>
                 </div>
               </dl>
-
-              {src.legalClearanceNotes ? (
-                <p className="mt-3 text-xs leading-relaxed text-slate-600">
-                  {src.legalClearanceNotes}
-                </p>
-              ) : null}
             </div>
 
             <div className="mt-4">

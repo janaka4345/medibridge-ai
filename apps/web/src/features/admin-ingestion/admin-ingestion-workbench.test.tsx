@@ -421,7 +421,24 @@ describe('AdminIngestionWorkbench', () => {
     expect((mergeBtn as HTMLButtonElement).disabled).toBe(true)
     expect((approveBtn as HTMLButtonElement).disabled).toBe(false)
 
-    // Hover/focus on Approve button reveals light-card plain-English tooltip
+    // Hover/focus on Reject, Merge (disabled), and Approve buttons reveal light-card plain-English tooltips
+    fireEvent.focus(rejectBtn)
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(/decline this update/i).length,
+      ).toBeGreaterThan(0)
+    })
+    fireEvent.blur(rejectBtn)
+
+    // Disabled Merge button's wrapper trigger shows why Merge is unavailable
+    const mergeTrigger = mergeBtn.parentElement as HTMLElement
+    fireEvent.pointerMove(mergeTrigger)
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(/combine duplicate \(not available\)/i).length,
+      ).toBeGreaterThan(0)
+    })
+
     fireEvent.focus(approveBtn)
     await waitFor(() => {
       expect(
@@ -581,14 +598,14 @@ describe('AdminIngestionWorkbench', () => {
     })
     expect(triggerCalls[0].sourceId).toBe('src-durdans')
 
-    // Switch to Check History tab and verify telemetry & drift alert
+    // Switch to Check History tab and verify telemetry & plain-English drift alert
     fireEvent.click(screen.getByRole('tab', { name: /check history/i }))
     await waitFor(() => {
       expect(screen.getByText(/website layout changed/i)).toBeTruthy()
     })
     expect(
       screen.getByText(
-        /page structure dropped below expected consultant count/i,
+        /automatic updates were paused to protect the public directory/i,
       ),
     ).toBeTruthy()
 

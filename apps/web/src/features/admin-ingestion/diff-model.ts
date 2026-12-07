@@ -49,6 +49,28 @@ export function formatReviewStatusLabel(
   }
 }
 
+export function getReviewStatusBadgeClass(
+  status: StagedChangeReviewStatus,
+): string {
+  switch (status) {
+    case 'pending':
+      return 'bg-amber-100 text-amber-800'
+    case 'rejected':
+      return 'bg-red-100 text-red-800'
+    case 'approved':
+    case 'merged':
+      return 'bg-emerald-100 text-emerald-800'
+  }
+}
+
+function resolveSpecialtyName(
+  code: string,
+  specialtyByCode: Map<string, Specialty>,
+): string {
+  const spec = specialtyByCode.get(code.trim().toLowerCase())
+  return spec ? getSpecialtyName(spec) : code
+}
+
 export function formatClearanceLabel(status: LegalClearanceStatus): string {
   switch (status) {
     case 'approved':
@@ -139,11 +161,9 @@ function formatDiffValue(
     const parts = value
       .map((item) => {
         if (typeof item === 'string') {
-          if (isSpecialtyList) {
-            const spec = specialtyByCode.get(item.trim().toLowerCase())
-            return spec ? getSpecialtyName(spec) : item
-          }
-          return item.trim()
+          return isSpecialtyList
+            ? resolveSpecialtyName(item, specialtyByCode)
+            : item.trim()
         }
         return formatScheduleItem(item)
       })
@@ -212,10 +232,9 @@ export function getStagedChangeSpecialtySummary(
   if (change.entityType === 'hospital_branch') {
     return 'Hospital location'
   }
-  const names = change.resolvedSpecialtyCodes.map((code) => {
-    const spec = specialtyByCode.get(code.toLowerCase())
-    return spec ? getSpecialtyName(spec) : code
-  })
+  const names = change.resolvedSpecialtyCodes.map((code) =>
+    resolveSpecialtyName(code, specialtyByCode),
+  )
   if (names.length > 0) {
     return names.join(', ')
   }
@@ -258,42 +277,42 @@ export function buildComparisonRows(
   const diffs = change.diffFields
   const rows: ComparisonRow[] = []
 
-  if (change.entityType === 'doctor_profile') {
-    const addField = (
-      diffKey: string,
-      label: string,
-      fallbackValue: string | null,
-      isSpecialtyList = false,
-    ) => {
-      const diff = diffs[diffKey]
-      if (diff) {
-        const beforeStr = formatDiffValue(
-          diff.before,
-          specialtyByCode,
-          isSpecialtyList,
-        )
-        const afterStr =
-          formatDiffValue(diff.after, specialtyByCode, isSpecialtyList) ??
-          fallbackValue ??
-          'Removed'
-        rows.push({
-          key: diffKey,
-          label,
-          currentValue: beforeStr,
-          incomingValue: afterStr,
-          changed: true,
-        })
-      } else if (fallbackValue) {
-        rows.push({
-          key: diffKey,
-          label,
-          currentValue: null,
-          incomingValue: fallbackValue,
-          changed: change.changeType === 'new',
-        })
-      }
+  const addField = (
+    diffKey: string,
+    label: string,
+    fallbackValue: string | null,
+    isSpecialtyList = false,
+  ) => {
+    const diff = diffs[diffKey]
+    if (diff) {
+      const beforeStr = formatDiffValue(
+        diff.before,
+        specialtyByCode,
+        isSpecialtyList,
+      )
+      const afterStr =
+        formatDiffValue(diff.after, specialtyByCode, isSpecialtyList) ??
+        fallbackValue ??
+        'Removed'
+      rows.push({
+        key: diffKey,
+        label,
+        currentValue: beforeStr,
+        incomingValue: afterStr,
+        changed: true,
+      })
+    } else if (fallbackValue) {
+      rows.push({
+        key: diffKey,
+        label,
+        currentValue: null,
+        incomingValue: fallbackValue,
+        changed: change.changeType === 'new',
+      })
     }
+  }
 
+  if (change.entityType === 'doctor_profile') {
     addField(
       'canonical_name',
       'Doctor name',
@@ -307,10 +326,7 @@ export function buildComparisonRows(
     )
 
     const resolvedNames = change.resolvedSpecialtyCodes
-      .map((code) => {
-        const spec = specialtyByCode.get(code.toLowerCase())
-        return spec ? getSpecialtyName(spec) : code
-      })
+      .map((code) => resolveSpecialtyName(code, specialtyByCode))
       .filter(Boolean)
     const specialtyFallback =
       resolvedNames.length > 0
@@ -358,28 +374,7 @@ export function buildComparisonRows(
     ]
 
     for (const [diffKey, label, payloadKey] of hospitalFields) {
-      const diff = diffs[diffKey]
-      const fallback = readString(payload, payloadKey)
-      if (diff) {
-        rows.push({
-          key: diffKey,
-          label,
-          currentValue: formatDiffValue(diff.before, specialtyByCode),
-          incomingValue:
-            formatDiffValue(diff.after, specialtyByCode) ??
-            fallback ??
-            'Removed',
-          changed: true,
-        })
-      } else if (fallback) {
-        rows.push({
-          key: diffKey,
-          label,
-          currentValue: null,
-          incomingValue: fallback,
-          changed: change.changeType === 'new',
-        })
-      }
+      addField(diffKey, label, readString(payload, payloadKey))
     }
   }
 

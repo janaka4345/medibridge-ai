@@ -22,6 +22,7 @@ import { DataSourcesTab } from './data-sources-tab'
 import {
   ACTIVE_CRAWL_STATUSES,
   formatReviewStatusLabel,
+  getReviewStatusBadgeClass,
   getStagedChangeDisplayName,
   getStagedChangeSpecialtySummary,
   getStagedChangeSummaryLine,
@@ -476,13 +477,7 @@ export function AdminIngestionWorkbench() {
 
                         <div className="flex shrink-0 items-center gap-3">
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              item.reviewStatus === 'pending'
-                                ? 'bg-amber-100 text-amber-800'
-                                : item.reviewStatus === 'rejected'
-                                  ? 'bg-red-100 text-red-800'
-                                  : 'bg-emerald-100 text-emerald-800'
-                            }`}
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getReviewStatusBadgeClass(item.reviewStatus)}`}
                           >
                             {statusLabel}
                           </span>

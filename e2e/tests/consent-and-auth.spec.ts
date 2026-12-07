@@ -7,6 +7,11 @@ test.describe('Consent Record gate and role-based auth', () => {
     page,
   }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(
+      page.getByRole('region', { name: /before you begin/i }),
+    ).toHaveCount(0)
+
+    await page.goto('/discover', { waitUntil: 'domcontentloaded' })
 
     const gate = page.getByRole('region', { name: /before you begin/i })
     await expect(gate).toBeVisible()
@@ -65,7 +70,7 @@ test.describe('Consent Record gate and role-based auth', () => {
 
     try {
       const page = await context.newPage()
-      await page.goto('/', { waitUntil: 'domcontentloaded' })
+      await page.goto('/discover', { waitUntil: 'domcontentloaded' })
 
       await expect(page.getByTestId('user-role-badge')).toHaveText('Patient')
       await expect(

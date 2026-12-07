@@ -14,7 +14,7 @@ test.describe('Discovery degraded fallback', () => {
 
     try {
       const page = await context.newPage()
-      await page.goto('/', { waitUntil: 'domcontentloaded' })
+      await page.goto('/discover', { waitUntil: 'domcontentloaded' })
 
       // Accept guest Consent Record gate
       const gate = page.getByRole('region', { name: /before you begin/i })

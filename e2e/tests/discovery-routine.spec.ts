@@ -6,7 +6,7 @@ test.describe('Discovery routine flow', () => {
   test('guest completes routine discovery, edits health summary, views shortlist, and opens external redirect modal', async ({
     page,
   }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await page.goto('/discover', { waitUntil: 'domcontentloaded' })
 
     // Accept guest Consent Record gate
     const gate = page.getByRole('region', { name: /before you begin/i })

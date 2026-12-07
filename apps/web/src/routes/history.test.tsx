@@ -146,7 +146,7 @@ describe('SavedHistoryPage', () => {
     const threadLink = await screen.findByRole('link', {
       name: /skin rash in colombo/i,
     })
-    expect(threadLink.getAttribute('href')).toBe('/?threadId=thread-abc')
+    expect(threadLink.getAttribute('href')).toBe('/discover?threadId=thread-abc')
     expect(await screen.findByText('Dr. Nimali Perera')).toBeTruthy()
 
     fireEvent.click(

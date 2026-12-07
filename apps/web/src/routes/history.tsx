@@ -116,7 +116,7 @@ function SavedHistoryContent() {
               <div className="space-y-3 py-2 text-sm text-muted-foreground">
                 <p>You have no saved conversations yet.</p>
                 <Button asChild size="sm" variant="outline">
-                  <Link to="/">
+                  <Link to="/discover">
                     Start a Doctor Discovery Conversation
                     <ArrowRight
                       className="ml-1.5 size-3.5"
@@ -134,7 +134,7 @@ function SavedHistoryContent() {
                 >
                   <div className="min-w-0">
                     <Link
-                      to="/"
+                      to="/discover"
                       search={{ threadId: thread.id }}
                       className="flex items-center gap-2 text-sm font-medium text-foreground hover:text-primary hover:underline"
                     >

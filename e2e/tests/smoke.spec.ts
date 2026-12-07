@@ -55,7 +55,7 @@ test.describe('MediBridge AI @smoke', () => {
   )
 
   test(
-    'home page renders MediBridge AI discovery workspace with zero console or page errors',
+    'landing page renders on / and discovery workspace renders on /discover with zero console or page errors',
     { tag: '@smoke' },
     async ({ page }) => {
       const consoleErrors: string[] = []
@@ -74,6 +74,19 @@ test.describe('MediBridge AI @smoke', () => {
       // (*.client.protect.clerk.com/probe) keeps connections open, so the
       // network never goes idle. Web-first assertions below auto-wait instead.
       await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(
+        page.getByRole('region', { name: /before you begin/i }),
+      ).toHaveCount(0)
+      await expect(
+        page.getByRole('link', { name: /start doctor discovery/i }).first(),
+      ).toHaveAttribute('href', '/discover')
+      await expect(
+        page.getByRole('link', { name: /browse directory/i }).first(),
+      ).toHaveAttribute('href', '/directory')
+
+      await page.goto('/discover', { waitUntil: 'domcontentloaded' })
 
       await expect(
         page.getByRole('heading', { name: 'MediBridge AI', level: 1 }),

@@ -85,6 +85,11 @@ function renderShellAt(initialPath: string, me: MeResponse) {
     path: '/',
     component: () => null,
   })
+  const discoverRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/discover',
+    component: () => null,
+  })
   const directoryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/directory',
@@ -114,6 +119,7 @@ function renderShellAt(initialPath: string, me: MeResponse) {
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       indexRoute,
+      discoverRoute,
       directoryRoute,
       historyRoute,
       adminRoute,
@@ -156,9 +162,13 @@ describe('AppShell and RoleGuard', () => {
       consent: ACCEPTED_CONSENT,
     })
 
+    const discoveryLink = await screen.findByRole('link', {
+      name: /doctor discovery/i,
+    })
+    expect(discoveryLink.getAttribute('href')).toBe('/discover')
     expect(
-      await screen.findByRole('link', { name: /doctor discovery/i }),
-    ).toBeTruthy()
+      screen.getByRole('link', { name: /medibridge ai/i }).getAttribute('href'),
+    ).toBe('/')
     expect(screen.getByRole('link', { name: /directory/i })).toBeTruthy()
     expect(screen.getByRole('button', { name: /sign in/i })).toBeTruthy()
     expect(screen.getByRole('button', { name: /sign up/i })).toBeTruthy()

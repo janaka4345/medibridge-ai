@@ -102,7 +102,7 @@ export function RoleGuard({
               Sign In
             </Button>
             <Button asChild variant="outline">
-              <Link to="/">Back to Doctor Discovery</Link>
+              <Link to="/discover">Back to Doctor Discovery</Link>
             </Button>
           </>
         }
@@ -124,7 +124,7 @@ export function RoleGuard({
         tone="restricted"
         actions={
           <Button asChild variant="outline">
-            <Link to="/">Return to Doctor Discovery</Link>
+            <Link to="/discover">Return to Doctor Discovery</Link>
           </Button>
         }
       />

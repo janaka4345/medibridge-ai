@@ -68,7 +68,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               aria-label="Primary"
               className="flex flex-wrap items-center gap-1"
             >
-              <Link to="/" className={NAV_LINK_CLASS}>
+              <Link to="/discover" className={NAV_LINK_CLASS}>
                 <Stethoscope className="size-3.5" aria-hidden="true" />
                 Doctor Discovery
               </Link>

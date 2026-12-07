@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as ClinicalRouteRouteImport } from './routes/clinical/route'
 import { Route as DirectoryRouteImport } from './routes/directory'
+import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as AdminCatalogRouteImport } from './routes/admin/catalog'
 import { Route as AdminIngestionRouteImport } from './routes/admin/ingestion'
@@ -36,6 +37,11 @@ const ClinicalRouteRoute = ClinicalRouteRouteImport.update({
 const DirectoryRoute = DirectoryRouteImport.update({
   id: '/directory',
   path: '/directory',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DiscoverRoute = DiscoverRouteImport.update({
+  id: '/discover',
+  path: '/discover',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteRouteWithChildren
   '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
+  '/discover': typeof DiscoverRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
   '/admin/ingestion': typeof AdminIngestionRoute
@@ -74,6 +81,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRouteRouteWithChildren
   '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
+  '/discover': typeof DiscoverRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
   '/admin/ingestion': typeof AdminIngestionRoute
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteRouteWithChildren
   '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
+  '/discover': typeof DiscoverRoute
   '/history': typeof HistoryRoute
   '/admin/catalog': typeof AdminCatalogRoute
   '/admin/ingestion': typeof AdminIngestionRoute
@@ -97,6 +106,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/clinical'
     | '/directory'
+    | '/discover'
     | '/history'
     | '/admin/catalog'
     | '/admin/ingestion'
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/clinical'
     | '/directory'
+    | '/discover'
     | '/history'
     | '/admin/catalog'
     | '/admin/ingestion'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/clinical'
     | '/directory'
+    | '/discover'
     | '/history'
     | '/admin/catalog'
     | '/admin/ingestion'
@@ -128,6 +140,7 @@ export interface RootRouteChildren {
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   ClinicalRouteRoute: typeof ClinicalRouteRouteWithChildren
   DirectoryRoute: typeof DirectoryRoute
+  DiscoverRoute: typeof DiscoverRoute
   HistoryRoute: typeof HistoryRoute
 }
 
@@ -159,6 +172,13 @@ declare module '@tanstack/react-router' {
       path: '/directory'
       fullPath: '/directory'
       preLoaderRoute: typeof DirectoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/discover': {
+      id: '/discover'
+      path: '/discover'
+      fullPath: '/discover'
+      preLoaderRoute: typeof DiscoverRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -223,6 +243,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRouteRoute: AdminRouteRouteWithChildren,
   ClinicalRouteRoute: ClinicalRouteRouteWithChildren,
   DirectoryRoute: DirectoryRoute,
+  DiscoverRoute: DiscoverRoute,
   HistoryRoute: HistoryRoute,
 }
 export const routeTree = rootRouteImport

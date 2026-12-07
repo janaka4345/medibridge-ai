@@ -6,7 +6,7 @@ test.describe('Discovery emergency takeover', () => {
   test('red-flag symptom triggers full-workbench 1990/ETU takeover with zero routine doctor shortlist', async ({
     page,
   }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await page.goto('/discover', { waitUntil: 'domcontentloaded' })
 
     // Accept guest Consent Record gate
     const gate = page.getByRole('region', { name: /before you begin/i })

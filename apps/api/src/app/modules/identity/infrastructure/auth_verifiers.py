@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from collections.abc import Mapping
 from functools import lru_cache
 from typing import Any
@@ -12,6 +13,35 @@ from app.shared.config import Settings
 
 ALLOWED_TEST_AUTH_ENVS: frozenset[str] = frozenset({"local", "test"})
 _JWKS_WELL_KNOWN_SUFFIX = "/.well-known/jwks.json"
+_CLERK_PUBLISHABLE_KEY_PREFIXES = ("pk_test_", "pk_live_")
+
+
+def _derive_jwks_url_from_publishable_key(publishable_key: str) -> str:
+    cleaned = publishable_key.strip()
+    if not cleaned:
+        return ""
+    encoded = ""
+    for prefix in _CLERK_PUBLISHABLE_KEY_PREFIXES:
+        if cleaned.startswith(prefix):
+            encoded = cleaned[len(prefix) :]
+            break
+    if not encoded:
+        return ""
+    try:
+        padded = encoded + "=" * (-len(encoded) % 4)
+        decoded = base64.b64decode(padded, validate=True).decode("ascii")
+    except Exception:
+        return ""
+    if not decoded.endswith("$"):
+        return ""
+    domain = decoded[:-1].strip()
+    if (
+        not domain
+        or "." not in domain
+        or any(ch in domain for ch in (" ", "/", "\\", "@", ":"))
+    ):
+        return ""
+    return f"https://{domain}{_JWKS_WELL_KNOWN_SUFFIX}"
 
 
 def _derive_issuer(jwks_url: str, explicit_issuer: str | None) -> str | None:
@@ -142,10 +172,13 @@ def _cached_auth_verifier(
 
 def build_auth_verifier(settings: Settings) -> AuthVerifier:
     authorized_parties = tuple(settings.clerk_authorized_party_list or settings.cors_origin_list)
+    jwks_url = settings.clerk_jwks_url.strip() or _derive_jwks_url_from_publishable_key(
+        settings.clerk_publishable_key
+    )
     return _cached_auth_verifier(
         settings.auth_mode,
         settings.app_env,
-        settings.clerk_jwks_url,
+        jwks_url,
         settings.clerk_issuer,
         authorized_parties,
     )

@@ -24,6 +24,7 @@ export type AuthMode = 'clerk' | 'fallback'
 interface AuthBridgeState {
   authMode: AuthMode
   isAuthReady: boolean
+  isClerkSignedIn: boolean
   openSignIn: () => void
   openSignUp: () => void
   signOut: () => Promise<void>
@@ -35,6 +36,7 @@ export interface IdentityContextValue {
   isError: boolean
   isBootstrappingGuest: boolean
   isAuthenticated: boolean
+  isClerkSignedIn?: boolean
   isGuest: boolean
   authMode: AuthMode
   hasRole: (role: Role) => boolean
@@ -142,6 +144,7 @@ function IdentitySessionProvider({
       isError: meQuery.isError,
       isBootstrappingGuest,
       isAuthenticated,
+      isClerkSignedIn: bridge.isClerkSignedIn,
       isGuest,
       authMode: bridge.authMode,
       hasRole,
@@ -197,13 +200,14 @@ function ClerkAuthBridge({ children }: { children: React.ReactNode }) {
     () => ({
       authMode: 'clerk',
       isAuthReady: isLoaded && tokenReady,
+      isClerkSignedIn: Boolean(isSignedIn),
       openSignIn: () => clerk.openSignIn(),
       openSignUp: () => clerk.openSignUp(),
       signOut: async () => {
         await signOut()
       },
     }),
-    [clerk, isLoaded, signOut, tokenReady],
+    [clerk, isLoaded, isSignedIn, signOut, tokenReady],
   )
 
   return (
@@ -228,6 +232,7 @@ function FallbackAuthBridge({
     () => ({
       authMode: 'fallback',
       isAuthReady: isConfigReady,
+      isClerkSignedIn: false,
       openSignIn: () => {},
       openSignUp: () => {},
       signOut: async () => {},

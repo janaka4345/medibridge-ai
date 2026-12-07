@@ -38,6 +38,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     me,
     isAuthenticated,
+    isClerkSignedIn,
     authMode,
     hasRole,
     canAccessSavedHistory,
@@ -108,13 +109,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {isAuthenticated ? (
+            {isAuthenticated || isClerkSignedIn ? (
               <>
-                <Badge variant="secondary" data-testid="user-role-badge">
-                  {formatRoleLabel(me?.role)}
-                </Badge>
+                {isAuthenticated ? (
+                  <Badge variant="secondary" data-testid="user-role-badge">
+                    {formatRoleLabel(me?.role)}
+                  </Badge>
+                ) : null}
                 {authMode === 'clerk' ? (
-                  <UserButton />
+                  <>
+                    <UserButton />
+                    {!isAuthenticated ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          void signOut()
+                        }}
+                      >
+                        <LogOut
+                          className="mr-1.5 size-3.5"
+                          aria-hidden="true"
+                        />
+                        Sign Out
+                      </Button>
+                    ) : null}
+                  </>
                 ) : (
                   <Button
                     type="button"

@@ -12,7 +12,7 @@ interface RuntimeConfigPayload {
 
 test.describe('MediBridge AI @smoke', () => {
   test(
-    'backend readiness and runtime config endpoints return valid JSON',
+    'runtime config returns valid JSON and health probes match target boundary',
     { tag: '@smoke' },
     async ({ request, baseURL }) => {
       const targetUrl = new URL(baseURL ?? 'http://localhost:3000')

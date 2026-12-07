@@ -43,7 +43,7 @@ Manual Free-Tier AWS `dev` environment provisioned in **`ap-southeast-2` (Sydney
 - `CLERK_JWKS_URL` (`SecureString`)
 - `CLERK_WEBHOOK_SECRET` (`SecureString` — placeholder until Clerk webhook is registered)
 - `GUEST_COOKIE_SIGNING_KEY` (`SecureString`, generated 48-char random)
-- `INTERNAL_API_TOKEN` (`SecureString`, generated 48-char random — shared between `api` and `crawler` for internal reconcile callbacks)
+- `INTERNAL_API_TOKEN` (`SecureString`, generated 48-char random — shared between `api` and `crawler` for internal reconcile callbacks; required before `deploy-dev` outside `local`/`test`)
 - `LANGSMITH_API_KEY` (`SecureString` — placeholder)
 - `APP_ENV` (`String` = `dev`)
 - `DEV_ALLOW_DRAFT` (`String` = `true`)
@@ -72,7 +72,7 @@ Manual Free-Tier AWS `dev` environment provisioned in **`ap-southeast-2` (Sydney
      aws ssm put-parameter --region ap-southeast-2 --name "/medibridge/dev/CLERK_WEBHOOK_SECRET" --type SecureString --value "whsec_..." --overwrite
      ```
 
-## 8. Verified `@sha256:` Rollback Procedure
+## 8. `@sha256:` Rollback Procedure
 
 All `dev` deployments pin exact immutable `@sha256:` digests published to GHCR and verified via keyless Sigstore build provenance (`gh attestation verify`). To roll back `https://dev.medibridge-ai.orynlabs.site` to a previously verified release:
 

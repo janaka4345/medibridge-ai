@@ -43,6 +43,7 @@ Manual Free-Tier AWS `dev` environment provisioned in **`ap-southeast-2` (Sydney
 - `CLERK_JWKS_URL` (`SecureString`)
 - `CLERK_WEBHOOK_SECRET` (`SecureString` — placeholder until Clerk webhook is registered)
 - `GUEST_COOKIE_SIGNING_KEY` (`SecureString`, generated 48-char random)
+- `INTERNAL_API_TOKEN` (`SecureString`, generated 48-char random — shared between `api` and `crawler` for internal reconcile callbacks; required before `deploy-dev` outside `local`/`test`)
 - `LANGSMITH_API_KEY` (`SecureString` — placeholder)
 - `APP_ENV` (`String` = `dev`)
 - `DEV_ALLOW_DRAFT` (`String` = `true`)
@@ -70,3 +71,30 @@ Manual Free-Tier AWS `dev` environment provisioned in **`ap-southeast-2` (Sydney
      ```bash
      aws ssm put-parameter --region ap-southeast-2 --name "/medibridge/dev/CLERK_WEBHOOK_SECRET" --type SecureString --value "whsec_..." --overwrite
      ```
+
+## 8. `@sha256:` Rollback Procedure
+
+All `dev` deployments pin exact immutable `@sha256:` digests published to GHCR and verified via keyless Sigstore build provenance (`gh attestation verify`). To roll back `https://dev.medibridge-ai.orynlabs.site` to a previously verified release:
+
+1. **Identify the target immutable `@sha256:` digests** from the prior green `publish` job summary on `main` (or inspect the currently deployed digests via `deployed-dev` tags):
+   ```bash
+   gh run list --workflow ci.yml --branch main --status success --limit 10
+   # Or inspect the current deployed-dev manifest digests:
+   docker buildx imagetools inspect ghcr.io/janaka4345/medibridge-ai/api:deployed-dev
+   docker buildx imagetools inspect ghcr.io/janaka4345/medibridge-ai/web:deployed-dev
+   docker buildx imagetools inspect ghcr.io/janaka4345/medibridge-ai/crawler:deployed-dev
+   ```
+2. **Dispatch `CI/CD` (`workflow_dispatch`) on `main`** with the three immutable `@sha256:` digest references:
+   ```bash
+   gh workflow run ci.yml --ref main \
+     -f api_image="ghcr.io/janaka4345/medibridge-ai/api@sha256:<digest>" \
+     -f web_image="ghcr.io/janaka4345/medibridge-ai/web@sha256:<digest>" \
+     -f crawler_image="ghcr.io/janaka4345/medibridge-ai/crawler@sha256:<digest>"
+   ```
+3. **What `deploy-dev` verifies automatically during rollback**:
+   - Rejects any non-digest (`@sha256:`) reference.
+   - Re-verifies Sigstore build provenance attestations (`gh attestation verify`) against `.github/workflows/ci.yml` on `refs/heads/main`.
+   - Materializes `/medibridge/dev/*` SSM parameters to `/run/medibridge/dev.env` (`tmpfs`, `0600`), pulls the target digests, runs idempotent migrations/seeds, and swaps Compose services with readiness waits.
+   - Runs Playwright `@smoke` against `https://dev.medibridge-ai.orynlabs.site` (verifying `/api/config` `200`, private `/healthz` and `/readyz` `404`, and zero console/page errors).
+   - Moves the `:deployed-dev` tag onto the rolled-back digests only after `@smoke` passes.
+4. **Database migration caveat**: Alembic migrations are forward-only; if a rollback crosses a destructive schema migration, restore RDS `medibridge-dev-db` from its automated snapshot before dispatching the older digests.

@@ -80,6 +80,9 @@ if ! docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180;
   exit 1
 fi
 
+# Reload Caddy so bind-mounted Caddyfile updates take effect immediately without downtime
+docker compose exec -T edge caddy reload --config /etc/caddy/Caddyfile
+
 # Reclaim space from replaced images on the 30 GB EBS volume
 docker image prune -f >/dev/null 2>&1 || true
 

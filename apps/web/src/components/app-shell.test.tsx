@@ -100,6 +100,11 @@ function renderShellAt(initialPath: string, me: MeResponse) {
     path: '/admin/catalog',
     component: () => null,
   })
+  const adminIngestionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/admin/ingestion',
+    component: () => null,
+  })
   const clinicalRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/clinical/review',
@@ -112,6 +117,7 @@ function renderShellAt(initialPath: string, me: MeResponse) {
       directoryRoute,
       historyRoute,
       adminRoute,
+      adminIngestionRoute,
       clinicalRoute,
     ]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
@@ -159,6 +165,7 @@ describe('AppShell and RoleGuard', () => {
 
     expect(screen.queryByRole('link', { name: /saved history/i })).toBeNull()
     expect(screen.queryByRole('link', { name: /catalog admin/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /review queue/i })).toBeNull()
     expect(screen.queryByRole('link', { name: /clinical review/i })).toBeNull()
   })
 
@@ -197,6 +204,7 @@ describe('AppShell and RoleGuard', () => {
     expect(
       await screen.findByRole('link', { name: /catalog admin/i }),
     ).toBeTruthy()
+    expect(screen.getByRole('link', { name: /review queue/i })).toBeTruthy()
     expect(screen.queryByRole('link', { name: /clinical review/i })).toBeNull()
     expect(await screen.findByText('Catalog Admin Workbench')).toBeTruthy()
 

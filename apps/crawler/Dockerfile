@@ -30,6 +30,8 @@ RUN groupadd --gid 10001 crawler && \
 
 COPY --from=builder --chown=10001:10001 /app/.venv /app/.venv
 COPY --chown=10001:10001 src ./src
+COPY --chown=10001:10001 fixtures ./fixtures
+COPY --chown=10001:10001 certs ./certs
 COPY --chown=10001:10001 scrapy.cfg ./scrapy.cfg
 
 USER 10001:10001

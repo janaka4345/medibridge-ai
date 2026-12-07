@@ -84,6 +84,97 @@ STARTER_SPECIALTY_ALIASES: tuple[SpecialtyAliasSeed, ...] = (
     SpecialtyAliasSeed(alias="Cancer Specialist", specialty_code="oncology"),
     SpecialtyAliasSeed(alias="Dentist", specialty_code="dental_surgery"),
     SpecialtyAliasSeed(alias="Dental Surgeon", specialty_code="dental_surgery"),
+    # Ninewells Hospital static directory headers (Ticket 13)
+    SpecialtyAliasSeed(
+        alias="Consultant Obstetrician and Gynaecologist",
+        specialty_code="obstetrics_gynaecology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Paediatrician",
+        specialty_code="paediatrics",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Cardiologist",
+        specialty_code="cardiology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Dermatologist",
+        specialty_code="dermatology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant General Surgeon",
+        specialty_code="general_surgery",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Orthopaedic Surgeon",
+        specialty_code="orthopaedics",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant ENT Surgeon",
+        specialty_code="ent",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Neurologist",
+        specialty_code="neurology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Psychiatrist",
+        specialty_code="psychiatry",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Ophthalmologist",
+        specialty_code="ophthalmology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Urologist",
+        specialty_code="urology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Gastroenterologist",
+        specialty_code="gastroenterology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Endocrinologist",
+        specialty_code="endocrinology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Pulmonologist",
+        specialty_code="pulmonology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Nephrologist",
+        specialty_code="nephrology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Oncologist",
+        specialty_code="oncology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Rheumatologist",
+        specialty_code="rheumatology",
+        source_hint="ninewells",
+    ),
+    SpecialtyAliasSeed(
+        alias="Consultant Dental Surgeon",
+        specialty_code="dental_surgery",
+        source_hint="ninewells",
+    ),
 )
 
 

@@ -59,7 +59,7 @@ def build_scrapy_command(
     source: DataSourceRecord,
 ) -> list[str]:
     delay = max(2.0, float(source.crawl_delay_sec))
-    return [
+    cmd = [
         sys.executable,
         "-m",
         "scrapy",
@@ -78,8 +78,17 @@ def build_scrapy_command(
         "-s",
         f"DOWNLOAD_DELAY={delay}",
         "-s",
-        "ITEM_PIPELINES={'crawler.pipelines.CrawlerWriterStagingPipeline': 300}",
+        'ITEM_PIPELINES={"crawler.pipelines.CrawlerWriterStagingPipeline": 300}',
     ]
+    excluded = source.crawl_config.get("excluded_specialty_headers")
+    if isinstance(excluded, list) and excluded:
+        joined = ",".join(str(item).strip() for item in excluded if str(item).strip())
+        if joined:
+            cmd.extend(["-a", f"excluded_specialty_headers={joined}"])
+    pinned_ca = source.crawl_config.get("pinned_ca_bundle_path")
+    if isinstance(pinned_ca, str) and pinned_ca.strip():
+        cmd.extend(["-s", f"PINNED_CA_BUNDLE_PATH={pinned_ca.strip()}"])
+    return cmd
 
 
 def execute_crawl_run(

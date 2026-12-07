@@ -25,6 +25,7 @@ from app.modules.ingestion.infrastructure.repository import (
     list_orphaned_ingested_crawl_run_ids,
     sweep_stale_running_crawl_runs,
 )
+from app.modules.ingestion.infrastructure.seed import seed_v1_data_sources
 from app.modules.ingestion.presentation.catalog_gateway import CatalogInterfaceGateway
 from app.modules.ingestion.presentation.routes import (
     admin_router as ingestion_admin_router,
@@ -86,6 +87,7 @@ __all__ = [
     "StagedItemIngestStatus",
     "ingestion_admin_router",
     "ingestion_internal_router",
+    "seed_v1_data_sources",
     "sweep_stale_crawl_runs",
     "validate_ingestion_startup_config",
 ]

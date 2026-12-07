@@ -81,6 +81,9 @@ def test_discriminated_staged_item_payload_validates_doctor_and_hospital() -> No
         ),
         ("Dr. R HATHTHOTUWA", "Dr.", "R. Haththotuwa", "r haththotuwa"),
         ("Prof. (Mrs.) ANOMA PERERA", "Prof. (Mrs.)", "Anoma Perera", "anoma perera"),
+        ("Dr.(Mrs.) SHANTHI DE SILVA", "Dr. (Mrs.)", "Shanthi De Silva", "shanthi de silva"),
+        ("Dr. (Ms.) K.M. JAYASINGHE", "Dr. (Ms.)", "K.M. Jayasinghe", "k m jayasinghe"),
+        ("Dr. (Miss) N. BANDARA", "Dr. (Miss)", "N. Bandara", "n bandara"),
     ],
 )
 def test_sri_lankan_doctor_name_normalizer(
@@ -144,6 +147,67 @@ def test_global_domain_denylist_middleware_allows_first_party_hospital_urls() ->
     )
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example.com/doctors",
+        "https://www.lankahospitals.com/consultants",
+        "https://odoc.life/doctors",
+    ],
+)
+def test_global_domain_denylist_middleware_blocks_non_allowlisted_hosts(url: str) -> None:
+    middleware = GlobalDomainDenylistMiddleware()
+    with pytest.raises(IgnoreRequest, match="not allowlisted"):
+        middleware.process_request(Request(url), spider=None)  # type: ignore[arg-type]
+
+
+def test_global_domain_denylist_middleware_respects_spider_allowed_domains_and_file_mode() -> None:
+    class DummySpider:
+        allowed_domains = ["durdans.com"]
+        crawl_mode = "live"
+
+    middleware = GlobalDomainDenylistMiddleware()
+    assert (
+        middleware.process_request(
+            Request("https://www.durdans.com/our-resident-consultants/"),
+            spider=DummySpider(),  # type: ignore[arg-type]
+        )
+        is None
+    )
+    # Cross-hospital request not in this spider's allowed_domains must be blocked
+    with pytest.raises(IgnoreRequest, match="not allowlisted"):
+        middleware.process_request(
+            Request("https://asirihealth.com/contact-us"),
+            spider=DummySpider(),  # type: ignore[arg-type]
+        )
+    # file:// is blocked in live mode
+    with pytest.raises(IgnoreRequest, match="file://"):
+        middleware.process_request(
+            Request("file:///tmp/fixture.html"),
+            spider=DummySpider(),  # type: ignore[arg-type]
+        )
+    # file:// is allowed in fixture mode
+    DummySpider.crawl_mode = "fixture"
+    assert (
+        middleware.process_request(
+            Request("file:///tmp/fixture.html"),
+            spider=DummySpider(),  # type: ignore[arg-type]
+        )
+        is None
+    )
+
+    # Misconfigured spider.allowed_domains cannot expand beyond ALLOWLISTED_V1_DOMAINS
+    class MisconfiguredSpider:
+        allowed_domains = ["evil.example.com", "durdans.com"]
+        crawl_mode = "live"
+
+    with pytest.raises(IgnoreRequest, match="not allowlisted"):
+        middleware.process_request(
+            Request("https://evil.example.com/doctors"),
+            spider=MisconfiguredSpider(),  # type: ignore[arg-type]
+        )
+
+
 def test_drift_guard_trips_on_zero_items_50pct_drop_or_20pct_invalid() -> None:
     # 1. Zero scraped items
     res_zero = evaluate_drift_guard(
@@ -181,3 +245,42 @@ def test_drift_guard_trips_on_zero_items_50pct_drop_or_20pct_invalid() -> None:
     )
     assert res_ok.tripped is False
     assert res_ok.reason is None
+
+
+def test_strict_tls_pinned_ca_bundle_merges_system_and_pinned_certs(tmp_path) -> None:
+    from datetime import timedelta
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    from crawler.tls import PinnedCABundleContextFactory, load_merged_trust_certificates
+
+    # Generate a synthetic intermediate CA cert in PEM format (offline, no sockets)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = issuer = x509.Name(
+        [x509.NameAttribute(NameOID.COMMON_NAME, "Nawaloka Synthetic Intermediate CA")]
+    )
+    now = datetime.now(UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=30))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    pinned_pem = tmp_path / "nawaloka_ca.pem"
+    pinned_pem.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+
+    base_certs = load_merged_trust_certificates(pinned_ca_path=None)
+    merged_certs = load_merged_trust_certificates(pinned_ca_path=pinned_pem)
+    assert len(merged_certs) == len(base_certs) + 1
+
+    factory = PinnedCABundleContextFactory(pinned_ca_path=pinned_pem)
+    tls_options = factory.creatorForNetloc(b"www.nawaloka.com", 443)
+    assert tls_options._hostname == "www.nawaloka.com"

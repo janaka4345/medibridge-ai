@@ -16,6 +16,12 @@ from app.modules.identity.interface import (
     run_guest_purge_loop,
     validate_identity_startup_config,
 )
+from app.modules.ingestion.interface import (
+    ingestion_admin_router,
+    ingestion_internal_router,
+    sweep_stale_crawl_runs,
+    validate_ingestion_startup_config,
+)
 from app.modules.safety.interface import (
     redact_pii,
     safety_router,
@@ -39,6 +45,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         database_url=settings.database_url,
     )
     await setup_discovery_checkpointer(settings.database_url)
+    if settings.app_env != "test":
+        await sweep_stale_crawl_runs(
+            get_async_sessionmaker(),
+            stale_after_seconds=settings.crawl_run_stale_timeout_seconds,
+        )
     purge_task: asyncio.Task[None] | None = None
     if settings.app_env != "test" and settings.guest_purge_interval_seconds > 0:
         purge_task = asyncio.create_task(
@@ -63,6 +74,8 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(runtime_config_router)
     app.include_router(identity_router)
     app.include_router(catalog_router)
+    app.include_router(ingestion_admin_router)
+    app.include_router(ingestion_internal_router)
     app.include_router(safety_router)
     app.include_router(discovery_router)
 
@@ -71,6 +84,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     validate_identity_startup_config(settings)
     validate_safety_startup_config(settings)
+    validate_ingestion_startup_config(settings)
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(

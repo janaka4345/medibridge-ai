@@ -209,3 +209,17 @@ class CatalogRevision:
     actor_user_id: UUID | None
     reason: str
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class DoctorDuplicateCandidate:
+    doctor_id: UUID
+    canonical_name: str
+    similarity: float
+
+
+@dataclass(frozen=True)
+class DoctorIngestionMatch:
+    matched_doctor: DoctorProfile | None
+    match_method: str | None
+    candidates: tuple[DoctorDuplicateCandidate, ...] = field(default_factory=tuple)

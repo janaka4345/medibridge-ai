@@ -51,7 +51,10 @@ function renderClerkSignedInApp(meResponse: Response) {
     if (url === '/api/me') {
       return meResponse.clone()
     }
-    if (url.startsWith('/api/discovery/threads') || url.startsWith('/api/me/saved-doctors')) {
+    if (
+      url.startsWith('/api/discovery/threads') ||
+      url.startsWith('/api/me/saved-doctors')
+    ) {
       return new Response(JSON.stringify({ items: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },

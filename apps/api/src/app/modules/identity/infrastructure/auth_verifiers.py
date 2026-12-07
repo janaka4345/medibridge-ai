@@ -35,11 +35,7 @@ def _derive_jwks_url_from_publishable_key(publishable_key: str) -> str:
     if not decoded.endswith("$"):
         return ""
     domain = decoded[:-1].strip()
-    if (
-        not domain
-        or "." not in domain
-        or any(ch in domain for ch in (" ", "/", "\\", "@", ":"))
-    ):
+    if not domain or "." not in domain or any(ch in domain for ch in (" ", "/", "\\", "@", ":")):
         return ""
     return f"https://{domain}{_JWKS_WELL_KNOWN_SUFFIX}"
 

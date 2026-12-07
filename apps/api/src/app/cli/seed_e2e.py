@@ -29,6 +29,9 @@ if sys.platform == "win32":
 
 ALLOWED_E2E_SEED_ENVS = frozenset({"local", "test"})
 E2E_CATALOG_ADMIN_CLERK_ID = "e2e_catalog_admin"
+E2E_CLINICAL_REVIEWER_1_CLERK_ID = "e2e_clinical_reviewer_1"
+E2E_CLINICAL_REVIEWER_2_CLERK_ID = "e2e_clinical_reviewer_2"
+E2E_PLATFORM_OPERATOR_CLERK_ID = "e2e_platform_operator"
 
 __all__ = [
     "ALLOWED_E2E_SEED_ENVS",
@@ -37,6 +40,10 @@ __all__ = [
     "DOCTOR_KASUN_ID",
     "DOCTOR_NIMALI_ID",
     "DOCTOR_RUWAN_ID",
+    "E2E_CATALOG_ADMIN_CLERK_ID",
+    "E2E_CLINICAL_REVIEWER_1_CLERK_ID",
+    "E2E_CLINICAL_REVIEWER_2_CLERK_ID",
+    "E2E_PLATFORM_OPERATOR_CLERK_ID",
     "HOSPITAL_ASIRI_CENTRAL_ID",
     "HOSPITAL_ASIRI_KANDY_ID",
     "HOSPITAL_DURDANS_ID",
@@ -75,6 +82,27 @@ async def seed_e2e_fixtures(
         reason="Deterministic E2E Catalog Administrator bootstrap",
     )
     summary["e2e_catalog_admin_changed"] = int(admin_changed)
+    reviewer_1_changed = await ensure_user_role(
+        session,
+        clerk_user_id=E2E_CLINICAL_REVIEWER_1_CLERK_ID,
+        role=Role.CLINICAL_REVIEWER,
+        reason="Deterministic E2E Clinical Reviewer 1 bootstrap",
+    )
+    summary["e2e_clinical_reviewer_1_changed"] = int(reviewer_1_changed)
+    reviewer_2_changed = await ensure_user_role(
+        session,
+        clerk_user_id=E2E_CLINICAL_REVIEWER_2_CLERK_ID,
+        role=Role.CLINICAL_REVIEWER,
+        reason="Deterministic E2E Clinical Reviewer 2 bootstrap",
+    )
+    summary["e2e_clinical_reviewer_2_changed"] = int(reviewer_2_changed)
+    operator_changed = await ensure_user_role(
+        session,
+        clerk_user_id=E2E_PLATFORM_OPERATOR_CLERK_ID,
+        role=Role.PLATFORM_OPERATOR,
+        reason="Deterministic E2E Platform Operator bootstrap",
+    )
+    summary["e2e_platform_operator_changed"] = int(operator_changed)
     sources_created = await seed_v1_data_sources(session, approve_fixture_sources=True)
     summary["ingestion_data_sources_created"] = sources_created
     return summary

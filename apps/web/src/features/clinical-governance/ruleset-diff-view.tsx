@@ -6,11 +6,16 @@ import {
   formatCategoryLabel,
   formatMappingWeightLabel,
   formatOutcomeLabel,
+  formatPassScopeLabel,
   formatPredicatePlainEnglish,
   formatRulesetStatusLabel,
   formatSpecialtyName,
 } from './ruleset-model'
-import type { ClinicalRulesetRecord } from './types'
+import type {
+  ClinicalRulesetRecord,
+  RedFlagRule,
+  SymptomSpecialtyMapping,
+} from './types'
 import { Badge } from '@/components/ui/badge'
 
 interface RulesetDiffViewProps {
@@ -19,6 +24,87 @@ interface RulesetDiffViewProps {
   baselineId: string
   onBaselineChange: (baselineId: string) => void
   specialtyNameByCode: ReadonlyMap<string, string>
+}
+
+function DiffComparisonGrid({
+  beforeTitle,
+  afterTitle,
+  beforeContent,
+  afterContent,
+}: {
+  beforeTitle: string
+  afterTitle: string
+  beforeContent: React.ReactNode
+  afterContent: React.ReactNode
+}) {
+  return (
+    <div className="mt-3 grid gap-2 text-xs md:grid-cols-2">
+      <div className="rounded-md border border-rose-200 bg-rose-50/60 p-3">
+        <p className="font-medium text-rose-800">{beforeTitle}</p>
+        <div className="mt-1 space-y-1 text-rose-900">{beforeContent}</div>
+      </div>
+      <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
+        <p className="font-medium text-emerald-800">{afterTitle}</p>
+        <div className="mt-1 space-y-1 font-medium text-emerald-950">
+          {afterContent}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RuleSummaryDetails({
+  rule,
+  strikethrough = false,
+}: {
+  rule: RedFlagRule
+  strikethrough?: boolean
+}) {
+  const textClass = strikethrough ? 'line-through' : undefined
+  const copyLabel = rule.copy_slot
+    ? COPY_SLOT_META[rule.copy_slot].label
+    : 'Default for urgency level'
+
+  return (
+    <div className={textClass}>
+      <p>
+        {formatOutcomeLabel(rule.outcome)} •{' '}
+        {formatCategoryLabel(rule.clinical_category)} • Priority {rule.priority}
+      </p>
+      <p>
+        Checked against: {formatPassScopeLabel(rule.applies_to)} • Guidance:{' '}
+        {copyLabel}
+      </p>
+      <p className="mt-1">{formatPredicatePlainEnglish(rule.predicate)}</p>
+    </div>
+  )
+}
+
+function MappingSummaryDetails({
+  mapping,
+  specialtyNameByCode,
+  strikethrough = false,
+}: {
+  mapping: SymptomSpecialtyMapping
+  specialtyNameByCode: ReadonlyMap<string, string>
+  strikethrough?: boolean
+}) {
+  const textClass = strikethrough ? 'line-through' : undefined
+  return (
+    <div className={textClass}>
+      <p>
+        {formatSpecialtyName(mapping.specialty_code, specialtyNameByCode)} •{' '}
+        {formatMappingWeightLabel(mapping.weight)}
+      </p>
+      <p>Phrases: {mapping.phrases.join(', ')}</p>
+      {mapping.symptom_tags.length > 0 ? (
+        <p>
+          Health summary symptoms:{' '}
+          {mapping.symptom_tags.map((t) => t.replace(/_/g, ' ')).join(', ')}
+        </p>
+      ) : null}
+    </div>
+  )
 }
 
 export function RulesetDiffView({
@@ -146,24 +232,14 @@ export function RulesetDiffView({
                   {formatOutcomeLabel(after.outcome)}
                 </Badge>
               </div>
-              <div className="mt-3 grid gap-2 text-xs md:grid-cols-2">
-                <div className="rounded-md border border-rose-200 bg-rose-50/60 p-3">
-                  <p className="font-medium text-rose-800">
-                    Previous (Priority {before.priority})
-                  </p>
-                  <p className="mt-1 text-rose-900 line-through">
-                    {formatPredicatePlainEnglish(before.predicate)}
-                  </p>
-                </div>
-                <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
-                  <p className="font-medium text-emerald-800">
-                    Updated (Priority {after.priority})
-                  </p>
-                  <p className="mt-1 font-medium text-emerald-950">
-                    {formatPredicatePlainEnglish(after.predicate)}
-                  </p>
-                </div>
-              </div>
+              <DiffComparisonGrid
+                beforeTitle="Previous rule"
+                afterTitle="Updated rule"
+                beforeContent={
+                  <RuleSummaryDetails rule={before} strikethrough />
+                }
+                afterContent={<RuleSummaryDetails rule={after} />}
+              />
             </div>
           ))}
 
@@ -244,24 +320,23 @@ export function RulesetDiffView({
                   )}
                 </span>
               </div>
-              <div className="mt-3 grid gap-2 text-xs md:grid-cols-2">
-                <div className="rounded-md border border-rose-200 bg-rose-50/60 p-3">
-                  <p className="font-medium text-rose-800">
-                    Previous ({formatMappingWeightLabel(before.weight)})
-                  </p>
-                  <p className="mt-1 text-rose-900 line-through">
-                    {before.phrases.join(', ')}
-                  </p>
-                </div>
-                <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
-                  <p className="font-medium text-emerald-800">
-                    Updated ({formatMappingWeightLabel(after.weight)})
-                  </p>
-                  <p className="mt-1 font-medium text-emerald-950">
-                    {after.phrases.join(', ')}
-                  </p>
-                </div>
-              </div>
+              <DiffComparisonGrid
+                beforeTitle="Previous mapping"
+                afterTitle="Updated mapping"
+                beforeContent={
+                  <MappingSummaryDetails
+                    mapping={before}
+                    specialtyNameByCode={specialtyNameByCode}
+                    strikethrough
+                  />
+                }
+                afterContent={
+                  <MappingSummaryDetails
+                    mapping={after}
+                    specialtyNameByCode={specialtyNameByCode}
+                  />
+                }
+              />
             </div>
           ))}
 
@@ -306,22 +381,12 @@ export function RulesetDiffView({
               <p className="font-medium text-foreground">
                 {COPY_SLOT_META[change.slot].label}
               </p>
-              <div className="mt-3 grid gap-2 text-xs md:grid-cols-2">
-                <div className="rounded-md border border-rose-200 bg-rose-50/60 p-3">
-                  <p className="font-medium text-rose-800">Previous message</p>
-                  <p className="mt-1 text-rose-900 line-through">
-                    {change.before}
-                  </p>
-                </div>
-                <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
-                  <p className="font-medium text-emerald-800">
-                    Updated message
-                  </p>
-                  <p className="mt-1 font-medium text-emerald-950">
-                    {change.after}
-                  </p>
-                </div>
-              </div>
+              <DiffComparisonGrid
+                beforeTitle="Previous message"
+                afterTitle="Updated message"
+                beforeContent={<p className="line-through">{change.before}</p>}
+                afterContent={<p>{change.after}</p>}
+              />
             </div>
           ))}
         </section>

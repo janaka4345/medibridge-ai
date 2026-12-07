@@ -162,53 +162,35 @@ export function ClinicalGovernanceWorkbench() {
     },
   })
 
-  const submitMutation = useMutation({
-    mutationFn: async (ruleset: ClinicalRulesetRecord) =>
-      submitRulesetForReview(ruleset.id, {
-        reason: transitionNote.trim() || null,
-      }),
-    onSuccess: (updated) => {
+  const transitionMutation = useMutation({
+    mutationFn: async ({
+      action,
+      ruleset,
+    }: {
+      action: 'submit' | 'approve' | 'activate'
+      ruleset: ClinicalRulesetRecord
+    }) => {
+      const body = { reason: transitionNote.trim() || null }
+      if (action === 'submit') return submitRulesetForReview(ruleset.id, body)
+      if (action === 'approve') return approveRuleset(ruleset.id, body)
+      return activateRuleset(ruleset.id, body)
+    },
+    onSuccess: (updated, { action }) => {
       setTransitionNote('')
       setErrorMessage(null)
-      setNotice(
-        `Version ${updated.version} has been submitted for clinical peer review. Another clinical reviewer can now inspect and approve it.`,
-      )
-      invalidateGovernance()
-    },
-    onError: (err) => {
-      setErrorMessage(formatApiError(err))
-    },
-  })
-
-  const approveMutation = useMutation({
-    mutationFn: async (ruleset: ClinicalRulesetRecord) =>
-      approveRuleset(ruleset.id, {
-        reason: transitionNote.trim() || null,
-      }),
-    onSuccess: (updated) => {
-      setTransitionNote('')
-      setErrorMessage(null)
-      setNotice(
-        `Version ${updated.version} is now approved. You can make it live for patients when ready.`,
-      )
-      invalidateGovernance()
-    },
-    onError: (err) => {
-      setErrorMessage(formatApiError(err))
-    },
-  })
-
-  const activateMutation = useMutation({
-    mutationFn: async (ruleset: ClinicalRulesetRecord) =>
-      activateRuleset(ruleset.id, {
-        reason: transitionNote.trim() || null,
-      }),
-    onSuccess: (updated) => {
-      setTransitionNote('')
-      setErrorMessage(null)
-      setNotice(
-        `Version ${updated.version} is now live for all patient consultations. The previous active version has been archived.`,
-      )
+      if (action === 'submit') {
+        setNotice(
+          `Version ${updated.version} has been submitted for clinical peer review. Another clinical reviewer can now inspect and approve it.`,
+        )
+      } else if (action === 'approve') {
+        setNotice(
+          `Version ${updated.version} is now approved. You can make it live for patients when ready.`,
+        )
+      } else {
+        setNotice(
+          `Version ${updated.version} is now live for all patient consultations. The previous active version has been archived.`,
+        )
+      }
       invalidateGovernance()
     },
     onError: (err) => {
@@ -223,10 +205,8 @@ export function ClinicalGovernanceWorkbench() {
   const activeIsUnreviewedDraft = activeRuleset?.status === 'draft'
   const showDraftWatermark = devDraftModeActive || activeIsUnreviewedDraft
 
-  const isMutating =
-    submitMutation.isPending ||
-    approveMutation.isPending ||
-    activateMutation.isPending
+  const isMutating = transitionMutation.isPending
+  const pendingAction = isMutating ? transitionMutation.variables.action : null
 
   const suggestedVersion = useMemo(
     () => suggestNextVersion(rulesets.map((r) => r.version)),
@@ -499,13 +479,18 @@ export function ClinicalGovernanceWorkbench() {
                             <Button
                               type="button"
                               disabled={!lifecycle.canSubmit || isMutating}
-                              onClick={() => submitMutation.mutate(selected)}
+                              onClick={() =>
+                                transitionMutation.mutate({
+                                  action: 'submit',
+                                  ruleset: selected,
+                                })
+                              }
                             >
                               <Send
                                 className="mr-1.5 size-3.5"
                                 aria-hidden="true"
                               />
-                              {submitMutation.isPending
+                              {pendingAction === 'submit'
                                 ? 'Submitting...'
                                 : 'Submit for Review'}
                             </Button>
@@ -515,13 +500,18 @@ export function ClinicalGovernanceWorkbench() {
                             <Button
                               type="button"
                               disabled={!lifecycle.canApprove || isMutating}
-                              onClick={() => approveMutation.mutate(selected)}
+                              onClick={() =>
+                                transitionMutation.mutate({
+                                  action: 'approve',
+                                  ruleset: selected,
+                                })
+                              }
                             >
                               <ShieldCheck
                                 className="mr-1.5 size-3.5"
                                 aria-hidden="true"
                               />
-                              {approveMutation.isPending
+                              {pendingAction === 'approve'
                                 ? 'Approving...'
                                 : 'Approve Version'}
                             </Button>
@@ -531,13 +521,18 @@ export function ClinicalGovernanceWorkbench() {
                             <Button
                               type="button"
                               disabled={!lifecycle.canActivate || isMutating}
-                              onClick={() => activateMutation.mutate(selected)}
+                              onClick={() =>
+                                transitionMutation.mutate({
+                                  action: 'activate',
+                                  ruleset: selected,
+                                })
+                              }
                             >
                               <Rocket
                                 className="mr-1.5 size-3.5"
                                 aria-hidden="true"
                               />
-                              {activateMutation.isPending
+                              {pendingAction === 'activate'
                                 ? 'Activating...'
                                 : 'Activate (Make Live)'}
                             </Button>

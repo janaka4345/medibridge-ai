@@ -6,6 +6,7 @@ import {
   extractStructuredRuleFields,
   formatPredicatePlainEnglish,
   getLifecyclePermissions,
+  isSimpleStructuredPredicate,
 } from './ruleset-model'
 import type { ClinicalRulesetPayload, ClinicalRulesetRecord } from './types'
 
@@ -116,6 +117,28 @@ describe('ruleset-model', () => {
     expect(extracted.severity).toBe('severe')
     expect(extracted.onset).toBe('sudden')
     expect(extracted.minDurationHours).toBe(48)
+    expect(isSimpleStructuredPredicate(predicate)).toBe(true)
+  })
+
+  it('identifies nested compound predicates so the editor protects their boolean logic', () => {
+    const compoundObstetric = {
+      any_of: [
+        {
+          all_of: [
+            { field_eq: { field: 'is_pregnant' as const, value: true } },
+            { phrase_any: ['heavy vaginal bleeding'] },
+          ],
+        },
+        {
+          all_of: [
+            { phrase_any: ['pregnant'] },
+            { phrase_any: ['heavy vaginal bleeding'] },
+          ],
+        },
+      ],
+    }
+
+    expect(isSimpleStructuredPredicate(compoundObstetric)).toBe(false)
   })
 
   it('computes added, removed, and changed items across rules, mappings, and copy slots', () => {

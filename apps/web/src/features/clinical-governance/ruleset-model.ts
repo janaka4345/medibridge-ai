@@ -108,34 +108,38 @@ export const PREGNANCY_LABELS: Record<PregnancyStatus, string> = {
   unknown: 'Any pregnancy status',
 }
 
+export const RULESET_STATUS_META: Record<
+  RulesetStatus,
+  { label: string; badgeClass: string }
+> = {
+  draft: {
+    label: 'Draft',
+    badgeClass: 'border-slate-200 bg-slate-100 text-slate-700',
+  },
+  in_review: {
+    label: 'In Review',
+    badgeClass: 'border-amber-200 bg-amber-50 text-amber-800',
+  },
+  approved: {
+    label: 'Approved',
+    badgeClass: 'border-sky-200 bg-sky-50 text-sky-800',
+  },
+  active: {
+    label: 'Live',
+    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  },
+  archived: {
+    label: 'Archived',
+    badgeClass: 'border-zinc-200 bg-zinc-100 text-zinc-600',
+  },
+}
+
 export function formatRulesetStatusLabel(status: RulesetStatus): string {
-  switch (status) {
-    case 'draft':
-      return 'Draft'
-    case 'in_review':
-      return 'In Review'
-    case 'approved':
-      return 'Approved'
-    case 'active':
-      return 'Live'
-    case 'archived':
-      return 'Archived'
-  }
+  return RULESET_STATUS_META[status].label
 }
 
 export function getRulesetStatusBadgeClass(status: RulesetStatus): string {
-  switch (status) {
-    case 'active':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-800'
-    case 'approved':
-      return 'border-sky-200 bg-sky-50 text-sky-800'
-    case 'in_review':
-      return 'border-amber-200 bg-amber-50 text-amber-800'
-    case 'draft':
-      return 'border-slate-200 bg-slate-100 text-slate-700'
-    case 'archived':
-      return 'border-zinc-200 bg-zinc-100 text-zinc-600'
-  }
+  return RULESET_STATUS_META[status].badgeClass
 }
 
 export function formatOutcomeLabel(outcome: SafetyOutcome): string {
@@ -254,6 +258,42 @@ export function formatPredicatePlainEnglish(node: PredicateNode): string {
     return `Does not match (${formatPredicatePlainEnglish(node.not)})`
   }
   return 'Custom clinical condition'
+}
+
+export function isSimpleStructuredPredicate(predicate: PredicateNode): boolean {
+  const isSimpleMatchLeaf = (node: PredicateNode): boolean =>
+    'phrase_any' in node ||
+    ('field_in' in node && node.field_in.field === 'symptoms')
+
+  const isSimpleContextLeaf = (node: PredicateNode): boolean =>
+    'field_eq' in node || 'field_gte' in node
+
+  if (isSimpleMatchLeaf(predicate) || isSimpleContextLeaf(predicate)) {
+    return true
+  }
+
+  if ('any_of' in predicate) {
+    return predicate.any_of.every(isSimpleMatchLeaf)
+  }
+
+  if ('all_of' in predicate) {
+    let matchGroupCount = 0
+    for (const child of predicate.all_of) {
+      if (isSimpleContextLeaf(child)) continue
+      if (isSimpleMatchLeaf(child)) {
+        matchGroupCount += 1
+        continue
+      }
+      if ('any_of' in child && child.any_of.every(isSimpleMatchLeaf)) {
+        matchGroupCount += 1
+        continue
+      }
+      return false
+    }
+    return matchGroupCount <= 1
+  }
+
+  return false
 }
 
 export interface StructuredRuleFields {
@@ -447,66 +487,64 @@ function stableStringify(value: unknown): string {
     .join(',')}}`
 }
 
+function diffById<T>(
+  baseItems: ReadonlyArray<T>,
+  targetItems: ReadonlyArray<T>,
+  getId: (item: T) => string,
+  normalize: (item: T) => unknown = (item) => item,
+): {
+  added: T[]
+  removed: T[]
+  modified: Array<ModifiedItem<T>>
+} {
+  const baseMap = new Map(baseItems.map((item) => [getId(item), item]))
+  const targetMap = new Map(targetItems.map((item) => [getId(item), item]))
+
+  const added: T[] = []
+  const removed: T[] = []
+  const modified: Array<ModifiedItem<T>> = []
+
+  for (const [id, item] of targetMap) {
+    const prev = baseMap.get(id)
+    if (!prev) {
+      added.push(item)
+    } else if (
+      stableStringify(normalize(prev)) !== stableStringify(normalize(item))
+    ) {
+      modified.push({ before: prev, after: item })
+    }
+  }
+  for (const [id, item] of baseMap) {
+    if (!targetMap.has(id)) {
+      removed.push(item)
+    }
+  }
+
+  return { added, removed, modified }
+}
+
 export function computeRulesetDiff(
   base: ClinicalRulesetPayload,
   target: ClinicalRulesetPayload,
 ): RulesetDiff {
-  const baseRules = new Map(base.red_flag_rules.map((r) => [r.rule_id, r]))
-  const targetRules = new Map(target.red_flag_rules.map((r) => [r.rule_id, r]))
-
-  const addedRules: RedFlagRule[] = []
-  const removedRules: RedFlagRule[] = []
-  const modifiedRules: Array<ModifiedItem<RedFlagRule>> = []
-
-  for (const [id, rule] of targetRules) {
-    const prev = baseRules.get(id)
-    if (!prev) {
-      addedRules.push(rule)
-    } else if (stableStringify(prev) !== stableStringify(rule)) {
-      modifiedRules.push({ before: prev, after: rule })
-    }
-  }
-  for (const [id, rule] of baseRules) {
-    if (!targetRules.has(id)) {
-      removedRules.push(rule)
-    }
-  }
-
-  const baseMappings = new Map(
-    base.symptom_specialty_mappings.map((m) => [m.mapping_id, m]),
-  )
-  const targetMappings = new Map(
-    target.symptom_specialty_mappings.map((m) => [m.mapping_id, m]),
+  const rulesDiff = diffById(
+    base.red_flag_rules,
+    target.red_flag_rules,
+    (r) => r.rule_id,
   )
 
-  const addedMappings: SymptomSpecialtyMapping[] = []
-  const removedMappings: SymptomSpecialtyMapping[] = []
-  const modifiedMappings: Array<ModifiedItem<SymptomSpecialtyMapping>> = []
-
-  const normalizeMapping = (m: SymptomSpecialtyMapping) => ({
-    mapping_id: m.mapping_id,
-    specialty_code: m.specialty_code,
-    weight: m.weight,
-    phrases: m.phrases,
-    symptom_tags: m.symptom_tags,
-  })
-
-  for (const [id, mapping] of targetMappings) {
-    const prev = baseMappings.get(id)
-    if (!prev) {
-      addedMappings.push(mapping)
-    } else if (
-      stableStringify(normalizeMapping(prev)) !==
-      stableStringify(normalizeMapping(mapping))
-    ) {
-      modifiedMappings.push({ before: prev, after: mapping })
-    }
-  }
-  for (const [id, mapping] of baseMappings) {
-    if (!targetMappings.has(id)) {
-      removedMappings.push(mapping)
-    }
-  }
+  const mappingsDiff = diffById(
+    base.symptom_specialty_mappings,
+    target.symptom_specialty_mappings,
+    (m) => m.mapping_id,
+    (m) => ({
+      mapping_id: m.mapping_id,
+      specialty_code: m.specialty_code,
+      weight: m.weight,
+      phrases: m.phrases,
+      symptom_tags: m.symptom_tags,
+    }),
+  )
 
   const copyChanges: CopySlotDiff[] = []
   for (const slot of COPY_SLOT_ORDER) {
@@ -518,25 +556,17 @@ export function computeRulesetDiff(
   }
 
   const totalChanges =
-    addedRules.length +
-    removedRules.length +
-    modifiedRules.length +
-    addedMappings.length +
-    removedMappings.length +
-    modifiedMappings.length +
+    rulesDiff.added.length +
+    rulesDiff.removed.length +
+    rulesDiff.modified.length +
+    mappingsDiff.added.length +
+    mappingsDiff.removed.length +
+    mappingsDiff.modified.length +
     copyChanges.length
 
   return {
-    rules: {
-      added: addedRules,
-      removed: removedRules,
-      modified: modifiedRules,
-    },
-    mappings: {
-      added: addedMappings,
-      removed: removedMappings,
-      modified: modifiedMappings,
-    },
+    rules: rulesDiff,
+    mappings: mappingsDiff,
     copyChanges,
     totalChanges,
   }

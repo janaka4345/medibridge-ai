@@ -12,10 +12,13 @@ import {
   buildPredicateFromStructuredFields,
   extractStructuredRuleFields,
   formatCategoryLabel,
+  formatMappingWeightLabel,
   formatOutcomeLabel,
   formatPredicatePlainEnglish,
   formatSpecialtyName,
+  isSimpleStructuredPredicate,
 } from './ruleset-model'
+import type { StructuredRuleFields } from './ruleset-model'
 import type {
   AgeBand,
   ClinicalCopySlots,
@@ -64,6 +67,24 @@ function splitCommaList(value: string): string[] {
     .split(/[\n,]/)
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean)
+}
+
+function splitSymptomTagsInput(value: string): string[] {
+  return splitCommaList(value).map((tag) => tag.replace(/\s+/g, '_'))
+}
+
+function formatSymptomTagsForInput(tags: string[]): string {
+  return tags.map((tag) => tag.replace(/_/g, ' ')).join(', ')
+}
+
+function normalizeCategoryForSave(value: string): string {
+  return (
+    value
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'general_emergency'
+  )
 }
 
 function slugifyId(
@@ -337,7 +358,21 @@ export function DraftEditorDialog({
 
                 {rules.map((rule, index) => {
                   const isEditing = editingRuleIndex === index
+                  const isSimplePredicate = isSimpleStructuredPredicate(
+                    rule.predicate,
+                  )
                   const fields = extractStructuredRuleFields(rule.predicate)
+                  const updateRuleFields = (
+                    patch: Partial<StructuredRuleFields>,
+                  ) => {
+                    handleUpdateRule(index, {
+                      ...rule,
+                      predicate: buildPredicateFromStructuredFields({
+                        ...fields,
+                        ...patch,
+                      }),
+                    })
+                  }
 
                   return (
                     <div
@@ -425,11 +460,15 @@ export function DraftEditorDialog({
                               </label>
                               <Input
                                 aria-label="Clinical Category"
-                                value={rule.clinical_category}
+                                value={formatCategoryLabel(
+                                  rule.clinical_category,
+                                )}
                                 onChange={(event) =>
                                   handleUpdateRule(index, {
                                     ...rule,
-                                    clinical_category: event.target.value,
+                                    clinical_category: normalizeCategoryForSave(
+                                      event.target.value,
+                                    ),
                                   })
                                 }
                               />
@@ -524,203 +563,186 @@ export function DraftEditorDialog({
                             </div>
                           </div>
 
-                          <div className="space-y-1">
-                            <label className="text-xs font-medium text-foreground">
-                              Patient Warning Phrases (comma-separated)
-                            </label>
-                            <Textarea
-                              aria-label="Patient Warning Phrases"
-                              rows={2}
-                              value={fields.phrases.join(', ')}
-                              onChange={(event) => {
-                                const nextPredicate =
-                                  buildPredicateFromStructuredFields({
-                                    ...fields,
-                                    phrases: splitCommaList(event.target.value),
-                                  })
-                                handleUpdateRule(index, {
-                                  ...rule,
-                                  predicate: nextPredicate,
-                                })
-                              }}
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-xs font-medium text-foreground">
-                              Health Summary Symptom Tags (comma-separated)
-                            </label>
-                            <Input
-                              aria-label="Health Summary Symptom Tags"
-                              value={fields.symptomTags.join(', ')}
-                              onChange={(event) => {
-                                const nextPredicate =
-                                  buildPredicateFromStructuredFields({
-                                    ...fields,
-                                    symptomTags: splitCommaList(
-                                      event.target.value,
-                                    ),
-                                  })
-                                handleUpdateRule(index, {
-                                  ...rule,
-                                  predicate: nextPredicate,
-                                })
-                              }}
-                            />
-                          </div>
-
-                          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                            <div className="space-y-1">
-                              <label className="text-xs font-medium text-foreground">
-                                Age Group
-                              </label>
-                              <select
-                                aria-label="Age Group"
-                                value={fields.ageBand}
-                                onChange={(event) => {
-                                  const nextPredicate =
-                                    buildPredicateFromStructuredFields({
-                                      ...fields,
-                                      ageBand: event.target.value as AgeBand,
+                          {isSimplePredicate ? (
+                            <>
+                              <div className="space-y-1">
+                                <label className="text-xs font-medium text-foreground">
+                                  Patient Warning Phrases (comma-separated)
+                                </label>
+                                <Textarea
+                                  aria-label="Patient Warning Phrases"
+                                  rows={2}
+                                  value={fields.phrases.join(', ')}
+                                  onChange={(event) =>
+                                    updateRuleFields({
+                                      phrases: splitCommaList(
+                                        event.target.value,
+                                      ),
                                     })
-                                  handleUpdateRule(index, {
-                                    ...rule,
-                                    predicate: nextPredicate,
-                                  })
-                                }}
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
-                              >
-                                {Object.entries(AGE_BAND_LABELS).map(
-                                  ([val, label]) => (
-                                    <option key={val} value={val}>
-                                      {label}
-                                    </option>
-                                  ),
-                                )}
-                              </select>
-                            </div>
+                                  }
+                                />
+                              </div>
 
-                            <div className="space-y-1">
-                              <label className="text-xs font-medium text-foreground">
-                                Pregnancy
-                              </label>
-                              <select
-                                aria-label="Pregnancy"
-                                value={fields.pregnancyStatus}
-                                onChange={(event) => {
-                                  const nextPredicate =
-                                    buildPredicateFromStructuredFields({
-                                      ...fields,
-                                      pregnancyStatus: event.target
-                                        .value as PregnancyStatus,
+                              <div className="space-y-1">
+                                <label className="text-xs font-medium text-foreground">
+                                  Health Summary Symptoms (comma-separated)
+                                </label>
+                                <Input
+                                  aria-label="Health Summary Symptoms"
+                                  value={formatSymptomTagsForInput(
+                                    fields.symptomTags,
+                                  )}
+                                  onChange={(event) =>
+                                    updateRuleFields({
+                                      symptomTags: splitSymptomTagsInput(
+                                        event.target.value,
+                                      ),
                                     })
-                                  handleUpdateRule(index, {
-                                    ...rule,
-                                    predicate: nextPredicate,
-                                  })
-                                }}
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
-                              >
-                                {Object.entries(PREGNANCY_LABELS).map(
-                                  ([val, label]) => (
-                                    <option key={val} value={val}>
-                                      {label}
-                                    </option>
-                                  ),
-                                )}
-                              </select>
-                            </div>
+                                  }
+                                />
+                              </div>
 
-                            <div className="space-y-1">
-                              <label className="text-xs font-medium text-foreground">
-                                Severity
-                              </label>
-                              <select
-                                aria-label="Severity"
-                                value={fields.severity}
-                                onChange={(event) => {
-                                  const nextPredicate =
-                                    buildPredicateFromStructuredFields({
-                                      ...fields,
-                                      severity: event.target
-                                        .value as SeverityLevel,
-                                    })
-                                  handleUpdateRule(index, {
-                                    ...rule,
-                                    predicate: nextPredicate,
-                                  })
-                                }}
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
-                              >
-                                {Object.entries(SEVERITY_LABELS).map(
-                                  ([val, label]) => (
-                                    <option key={val} value={val}>
-                                      {label}
-                                    </option>
-                                  ),
-                                )}
-                              </select>
-                            </div>
+                              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                                <div className="space-y-1">
+                                  <label className="text-xs font-medium text-foreground">
+                                    Age Group
+                                  </label>
+                                  <select
+                                    aria-label="Age Group"
+                                    value={fields.ageBand}
+                                    onChange={(event) =>
+                                      updateRuleFields({
+                                        ageBand: event.target.value as AgeBand,
+                                      })
+                                    }
+                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                  >
+                                    {Object.entries(AGE_BAND_LABELS).map(
+                                      ([val, label]) => (
+                                        <option key={val} value={val}>
+                                          {label}
+                                        </option>
+                                      ),
+                                    )}
+                                  </select>
+                                </div>
 
-                            <div className="space-y-1">
-                              <label className="text-xs font-medium text-foreground">
-                                Onset
-                              </label>
-                              <select
-                                aria-label="Onset"
-                                value={fields.onset}
-                                onChange={(event) => {
-                                  const nextPredicate =
-                                    buildPredicateFromStructuredFields({
-                                      ...fields,
-                                      onset: event.target.value as OnsetType,
-                                    })
-                                  handleUpdateRule(index, {
-                                    ...rule,
-                                    predicate: nextPredicate,
-                                  })
-                                }}
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
-                              >
-                                {Object.entries(ONSET_LABELS).map(
-                                  ([val, label]) => (
-                                    <option key={val} value={val}>
-                                      {label}
-                                    </option>
-                                  ),
-                                )}
-                              </select>
-                            </div>
+                                <div className="space-y-1">
+                                  <label className="text-xs font-medium text-foreground">
+                                    Pregnancy
+                                  </label>
+                                  <select
+                                    aria-label="Pregnancy"
+                                    value={fields.pregnancyStatus}
+                                    onChange={(event) =>
+                                      updateRuleFields({
+                                        pregnancyStatus: event.target
+                                          .value as PregnancyStatus,
+                                      })
+                                    }
+                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                  >
+                                    {Object.entries(PREGNANCY_LABELS).map(
+                                      ([val, label]) => (
+                                        <option key={val} value={val}>
+                                          {label}
+                                        </option>
+                                      ),
+                                    )}
+                                  </select>
+                                </div>
 
-                            <div className="space-y-1">
-                              <label className="text-xs font-medium text-foreground">
-                                Min Duration (hrs)
-                              </label>
-                              <Input
-                                aria-label="Minimum Duration Hours"
-                                type="number"
-                                min={0}
-                                placeholder="Any"
-                                value={fields.minDurationHours ?? ''}
-                                onChange={(event) => {
-                                  const raw = event.target.value.trim()
-                                  const parsed = raw === '' ? null : Number(raw)
-                                  const nextPredicate =
-                                    buildPredicateFromStructuredFields({
-                                      ...fields,
-                                      minDurationHours:
-                                        parsed !== null && !Number.isNaN(parsed)
-                                          ? parsed
-                                          : null,
-                                    })
-                                  handleUpdateRule(index, {
-                                    ...rule,
-                                    predicate: nextPredicate,
-                                  })
-                                }}
-                              />
+                                <div className="space-y-1">
+                                  <label className="text-xs font-medium text-foreground">
+                                    Severity
+                                  </label>
+                                  <select
+                                    aria-label="Severity"
+                                    value={fields.severity}
+                                    onChange={(event) =>
+                                      updateRuleFields({
+                                        severity: event.target
+                                          .value as SeverityLevel,
+                                      })
+                                    }
+                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                  >
+                                    {Object.entries(SEVERITY_LABELS).map(
+                                      ([val, label]) => (
+                                        <option key={val} value={val}>
+                                          {label}
+                                        </option>
+                                      ),
+                                    )}
+                                  </select>
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label className="text-xs font-medium text-foreground">
+                                    Onset
+                                  </label>
+                                  <select
+                                    aria-label="Onset"
+                                    value={fields.onset}
+                                    onChange={(event) =>
+                                      updateRuleFields({
+                                        onset: event.target.value as OnsetType,
+                                      })
+                                    }
+                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                  >
+                                    {Object.entries(ONSET_LABELS).map(
+                                      ([val, label]) => (
+                                        <option key={val} value={val}>
+                                          {label}
+                                        </option>
+                                      ),
+                                    )}
+                                  </select>
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label className="text-xs font-medium text-foreground">
+                                    Min Duration (hrs)
+                                  </label>
+                                  <Input
+                                    aria-label="Minimum Duration Hours"
+                                    type="number"
+                                    min={0}
+                                    placeholder="Any"
+                                    value={fields.minDurationHours ?? ''}
+                                    onChange={(event) => {
+                                      const raw = event.target.value.trim()
+                                      const parsed =
+                                        raw === '' ? null : Number(raw)
+                                      updateRuleFields({
+                                        minDurationHours:
+                                          parsed !== null &&
+                                          !Number.isNaN(parsed)
+                                            ? parsed
+                                            : null,
+                                      })
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-950">
+                              <p className="font-semibold">
+                                Multi-Branch Clinical Condition (Protected)
+                              </p>
+                              <p className="text-amber-900">
+                                {formatPredicatePlainEnglish(rule.predicate)}
+                              </p>
+                              <p className="text-amber-900">
+                                This rule combines multiple clinical branches.
+                                Its exact condition logic is preserved
+                                automatically when you update the settings
+                                above.
+                              </p>
                             </div>
-                          </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -763,9 +785,7 @@ export function DraftEditorDialog({
                             )}
                           </span>
                           <Badge variant="outline">
-                            {mapping.weight === 'primary'
-                              ? 'Primary specialty'
-                              : 'Secondary specialty'}
+                            {formatMappingWeightLabel(mapping.weight)}
                           </Badge>
                         </div>
 
@@ -867,15 +887,17 @@ export function DraftEditorDialog({
 
                           <div className="space-y-1">
                             <label className="text-xs font-medium text-foreground">
-                              Health Summary Symptom Tags (comma-separated)
+                              Health Summary Symptoms (comma-separated)
                             </label>
                             <Input
-                              aria-label="Mapping Symptom Tags"
-                              value={mapping.symptom_tags.join(', ')}
+                              aria-label="Mapping Health Summary Symptoms"
+                              value={formatSymptomTagsForInput(
+                                mapping.symptom_tags,
+                              )}
                               onChange={(event) =>
                                 handleUpdateMapping(index, {
                                   ...mapping,
-                                  symptom_tags: splitCommaList(
+                                  symptom_tags: splitSymptomTagsInput(
                                     event.target.value,
                                   ),
                                 })

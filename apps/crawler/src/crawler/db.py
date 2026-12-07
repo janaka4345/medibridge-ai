@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -19,6 +19,7 @@ class DataSourceRecord:
     robots_obey: bool
     crawl_delay_sec: float
     crawl_mode: str
+    crawl_config: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +49,7 @@ class PostgresCrawlerStore:
                     cr.id, cr.source_id, cr.status, cr.crawl_mode,
                     ds.id, ds.code, ds.spider_name, ds.entity_type, ds.base_url,
                     ds.legal_clearance_status, ds.is_enabled, ds.robots_obey,
-                    ds.crawl_delay_sec, ds.crawl_mode
+                    ds.crawl_delay_sec, ds.crawl_mode, ds.crawl_config
                 FROM ingestion.crawl_runs cr
                 JOIN ingestion.data_sources ds ON ds.id = cr.source_id
                 WHERE cr.id = %s
@@ -75,6 +76,7 @@ class PostgresCrawlerStore:
                 robots_obey=row[11],
                 crawl_delay_sec=float(row[12]),
                 crawl_mode=row[13],
+                crawl_config=dict(row[14]) if isinstance(row[14], dict) else {},
             )
             return run, source
 

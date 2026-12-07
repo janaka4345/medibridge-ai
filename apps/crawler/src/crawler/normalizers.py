@@ -33,7 +33,8 @@ class NormalizedDoctorName:
 
 
 def _format_honorific(raw_prefix: str) -> str:
-    cleaned = _WHITESPACE_RE.sub(" ", raw_prefix.strip())
+    spaced = raw_prefix.replace("(", " (")
+    cleaned = _WHITESPACE_RE.sub(" ", spaced.strip())
     tokens: list[str] = []
     for tok in cleaned.split(" "):
         low = tok.lower()

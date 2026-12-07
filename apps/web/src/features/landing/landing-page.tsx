@@ -1,14 +1,11 @@
-import { UserButton } from '@clerk/react'
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
   CalendarClock,
   ChevronDown,
-  LogOut,
   PhoneCall,
   Search,
   ShieldCheck,
-  Stethoscope,
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -17,6 +14,7 @@ import {
   HOW_IT_WORKS_STEPS,
   TRUST_PILLARS,
 } from './landing-data'
+import { BrandLogo, HeaderAuthControls } from '@/components/header-controls'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,47 +25,13 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import { useIdentity } from '@/features/auth/auth-provider'
-import type { Role } from '@/features/auth/types'
-
-function formatRoleLabel(role: Role | null | undefined): string {
-  switch (role) {
-    case 'catalog_administrator':
-      return 'Catalog Administrator'
-    case 'clinical_reviewer':
-      return 'Clinical Reviewer'
-    case 'platform_operator':
-      return 'Platform Operator'
-    case 'patient':
-      return 'Patient'
-    default:
-      return 'Signed in'
-  }
-}
 
 function MarketingHeader() {
-  const {
-    me,
-    isAuthenticated,
-    authMode,
-    openSignIn,
-    openSignUp,
-    signOut,
-  } = useIdentity()
-
   return (
     <header className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
         <div className="flex flex-wrap items-center gap-6">
-          <Link
-            to="/"
-            className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-foreground"
-          >
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Stethoscope className="size-4" aria-hidden="true" />
-            </span>
-            <span>MediBridge AI</span>
-          </Link>
+          <BrandLogo />
 
           <nav
             aria-label="Landing sections"
@@ -98,47 +62,7 @@ function MarketingHeader() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isAuthenticated ? (
-            <>
-              <Badge variant="secondary" data-testid="user-role-badge">
-                {formatRoleLabel(me?.role)}
-              </Badge>
-              {authMode === 'clerk' ? (
-                <UserButton />
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    void signOut()
-                  }}
-                >
-                  <LogOut className="mr-1.5 size-3.5" aria-hidden="true" />
-                  Sign Out
-                </Button>
-              )}
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={openSignIn}
-              >
-                Sign In
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={openSignUp}
-              >
-                Sign Up
-              </Button>
-            </>
-          )}
+          <HeaderAuthControls signUpVariant="outline" />
 
           <Button asChild size="sm">
             <Link to="/discover">

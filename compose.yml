@@ -57,6 +57,7 @@ services:
       GUEST_COOKIE_SIGNING_KEY: ${GUEST_COOKIE_SIGNING_KEY:-local-dev-insecure-guest-signing-key-change-me}
       ACTIVE_CONSENT_VERSION: ${ACTIVE_CONSENT_VERSION:-2026-12-01}
       DEV_ALLOW_DRAFT: ${DEV_ALLOW_DRAFT:-false}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-dev-insecure-internal-api-token-change-me}
     ports:
       - "${API_PORT:-8000}:8000"
     read_only: true
@@ -106,6 +107,8 @@ services:
       APP_ENV: ${APP_ENV:-local}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       CRAWLER_DATABASE_URL: ${CRAWLER_DATABASE_URL:-postgresql+psycopg://crawler_writer:crawler_password@postgres:5432/medibridge}
+      API_BASE_URL: ${API_BASE_URL:-http://api:8000}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-dev-insecure-internal-api-token-change-me}
     read_only: true
     tmpfs:
       - /tmp

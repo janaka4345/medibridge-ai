@@ -71,8 +71,14 @@ docker compose run --rm --no-deps api alembic upgrade head
 docker compose run --rm --no-deps api python -m app.cli.seed_catalog_specialties
 docker compose run --rm --no-deps api python -m app.cli.seed_clinical_ruleset
 
-# Swap services cleanly with readiness wait
-docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180
+# Swap services cleanly with readiness wait; surface container logs on failure
+if ! docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180; then
+  echo "=== docker compose ps ===" >&2
+  docker compose ps -a >&2 || true
+  echo "=== docker compose logs (api, crawler) ===" >&2
+  docker compose logs --tail=60 --no-color api crawler >&2 || true
+  exit 1
+fi
 
 # Reclaim space from replaced images on the 30 GB EBS volume
 docker image prune -f >/dev/null 2>&1 || true

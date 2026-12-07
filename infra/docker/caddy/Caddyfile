@@ -9,6 +9,9 @@
         -Server
     }
 
+    @internal_probes path /healthz /readyz
+    respond @internal_probes 404
+
     reverse_proxy web:8080 {
         flush_interval -1
     }

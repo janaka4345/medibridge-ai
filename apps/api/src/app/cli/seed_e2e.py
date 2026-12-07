@@ -19,6 +19,7 @@ from app.modules.catalog.interface import (
     seed_e2e_catalog_fixtures,
 )
 from app.modules.identity.interface import Role, ensure_user_role
+from app.modules.ingestion.interface import seed_v1_data_sources
 from app.modules.safety.interface import seed_dev_clinical_ruleset
 from app.shared.config import Settings, get_settings
 from app.shared.db.session import get_async_engine, get_async_sessionmaker
@@ -74,6 +75,8 @@ async def seed_e2e_fixtures(
         reason="Deterministic E2E Catalog Administrator bootstrap",
     )
     summary["e2e_catalog_admin_changed"] = int(admin_changed)
+    sources_created = await seed_v1_data_sources(session, approve_fixture_sources=True)
+    summary["ingestion_data_sources_created"] = sources_created
     return summary
 
 

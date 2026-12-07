@@ -17,7 +17,7 @@ from app.modules.catalog.interface import (
 )
 from app.modules.identity.infrastructure.repository import IdentityRepository
 from app.modules.identity.interface import Role
-from app.modules.ingestion.interface import sweep_stale_crawl_runs
+from app.modules.ingestion.interface import seed_v1_data_sources, sweep_stale_crawl_runs
 from app.shared.config import Settings, get_settings
 from app.shared.db.session import get_async_sessionmaker
 
@@ -536,3 +536,40 @@ async def test_admin_rbac_legal_clearance_gate_and_lifespan_crash_sweep() -> Non
         statuses = {row[0]: row[1] for row in rows}
         assert statuses[stale_run_id] == "failed"
         assert statuses[fresh_run_id] == "running"
+
+
+@pytest.mark.integration
+async def test_seed_v1_data_sources_seeds_four_sources_with_nawaloka_pending_review() -> None:
+    await _truncate_ingestion_and_catalog()
+    session_factory = get_async_sessionmaker()
+
+    async with session_factory() as session:
+        created = await seed_v1_data_sources(session, approve_fixture_sources=True)
+        assert created == 4
+
+        # Idempotent on repeat invocation
+        created_again = await seed_v1_data_sources(session, approve_fixture_sources=True)
+        assert created_again == 0
+
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT code, spider_name, entity_type, legal_clearance_status, "
+                    "is_enabled, crawl_mode FROM ingestion.data_sources ORDER BY code"
+                )
+            )
+        ).all()
+
+    by_code = {row[0]: row for row in rows}
+    assert set(by_code.keys()) == {"asiri", "durdans", "nawaloka", "ninewells"}
+
+    assert by_code["durdans"][3] == "approved"
+    assert by_code["durdans"][4] is True
+    assert by_code["ninewells"][3] == "approved"
+    assert by_code["ninewells"][4] is True
+    assert by_code["asiri"][3] == "approved"
+    assert by_code["asiri"][4] is True
+
+    # Nawaloka MUST remain pending_review and disabled by default
+    assert by_code["nawaloka"][3] == "pending_review"
+    assert by_code["nawaloka"][4] is False

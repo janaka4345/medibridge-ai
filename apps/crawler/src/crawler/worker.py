@@ -78,7 +78,7 @@ def build_scrapy_command(
         "-s",
         f"DOWNLOAD_DELAY={delay}",
         "-s",
-        "ITEM_PIPELINES={'crawler.pipelines.CrawlerWriterStagingPipeline': 300}",
+        'ITEM_PIPELINES={"crawler.pipelines.CrawlerWriterStagingPipeline": 300}',
     ]
 
 

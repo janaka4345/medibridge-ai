@@ -18,5 +18,9 @@ DOWNLOADER_MIDDLEWARES = {
     "crawler.middlewares.GlobalDomainDenylistMiddleware": 100,
 }
 
+ITEM_PIPELINES = {
+    "crawler.pipelines.CrawlerWriterStagingPipeline": 300,
+}
+
 REQUEST_FINGERPRINTER_IMPLEMENTATION = "2.7"
 FEED_EXPORT_ENCODING = "utf-8"

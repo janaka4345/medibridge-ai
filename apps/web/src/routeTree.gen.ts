@@ -14,6 +14,7 @@ import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as ClinicalRouteRouteImport } from './routes/clinical/route'
 import { Route as DirectoryRouteImport } from './routes/directory'
 import { Route as HistoryRouteImport } from './routes/history'
+import { Route as LandingPageRouteImport } from './routes/landing-page'
 import { Route as AdminCatalogRouteImport } from './routes/admin/catalog'
 import { Route as AdminIngestionRouteImport } from './routes/admin/ingestion'
 import { Route as ClinicalReviewRouteImport } from './routes/clinical/review'
@@ -43,6 +44,11 @@ const HistoryRoute = HistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LandingPageRoute = LandingPageRouteImport.update({
+  id: '/landing-page',
+  path: '/landing-page',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminCatalogRoute = AdminCatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
+  '/landing-page': typeof LandingPageRoute
   '/admin/catalog': typeof AdminCatalogRoute
   '/admin/ingestion': typeof AdminIngestionRoute
   '/clinical/review': typeof ClinicalReviewRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
+  '/landing-page': typeof LandingPageRoute
   '/admin/catalog': typeof AdminCatalogRoute
   '/admin/ingestion': typeof AdminIngestionRoute
   '/clinical/review': typeof ClinicalReviewRoute
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   '/clinical': typeof ClinicalRouteRouteWithChildren
   '/directory': typeof DirectoryRoute
   '/history': typeof HistoryRoute
+  '/landing-page': typeof LandingPageRoute
   '/admin/catalog': typeof AdminCatalogRoute
   '/admin/ingestion': typeof AdminIngestionRoute
   '/clinical/review': typeof ClinicalReviewRoute
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
     | '/clinical'
     | '/directory'
     | '/history'
+    | '/landing-page'
     | '/admin/catalog'
     | '/admin/ingestion'
     | '/clinical/review'
@@ -108,6 +118,7 @@ export interface FileRouteTypes {
     | '/clinical'
     | '/directory'
     | '/history'
+    | '/landing-page'
     | '/admin/catalog'
     | '/admin/ingestion'
     | '/clinical/review'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
     | '/clinical'
     | '/directory'
     | '/history'
+    | '/landing-page'
     | '/admin/catalog'
     | '/admin/ingestion'
     | '/clinical/review'
@@ -129,6 +141,7 @@ export interface RootRouteChildren {
   ClinicalRouteRoute: typeof ClinicalRouteRouteWithChildren
   DirectoryRoute: typeof DirectoryRoute
   HistoryRoute: typeof HistoryRoute
+  LandingPageRoute: typeof LandingPageRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -166,6 +179,13 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/history'
       preLoaderRoute: typeof HistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/landing-page': {
+      id: '/landing-page'
+      path: '/landing-page'
+      fullPath: '/landing-page'
+      preLoaderRoute: typeof LandingPageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/catalog': {
@@ -224,6 +244,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClinicalRouteRoute: ClinicalRouteRouteWithChildren,
   DirectoryRoute: DirectoryRoute,
   HistoryRoute: HistoryRoute,
+  LandingPageRoute: LandingPageRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

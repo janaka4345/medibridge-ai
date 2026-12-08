@@ -111,10 +111,15 @@ export function DiscoveryWorkspace({
 }: DiscoveryWorkspaceProps) {
   const {
     me,
+    isLoading: isIdentityLoading,
+    isError: isIdentityError,
     isGuest,
     isAuthenticated,
+    isClerkSignedIn,
     canAccessPatientContent,
     canAccessSavedHistory,
+    refreshIdentity,
+    signOut,
   } = useIdentity()
   const queryClient = useQueryClient()
 
@@ -148,6 +153,9 @@ export function DiscoveryWorkspace({
   const chatEndRef = useRef<HTMLDivElement | null>(null)
 
   const hasConsented = Boolean(me?.consent.isAccepted)
+  const hasIdentityError = !isIdentityLoading && (isIdentityError || !me)
+  const needsConsentConfirmation =
+    !isIdentityLoading && !hasIdentityError && !hasConsented
   const isEmergencyActive =
     safety?.outcome === 'emergency' && !isClarifyingEmergency
 
@@ -617,7 +625,53 @@ export function DiscoveryWorkspace({
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
-              {!hasConsented ? (
+              {isIdentityLoading ? (
+                <div
+                  role="status"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground"
+                >
+                  <Spinner className="size-3.5" />
+                  <span>Checking your session…</span>
+                </div>
+              ) : hasIdentityError ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-xs text-foreground"
+                >
+                  <div className="font-semibold text-destructive">
+                    We couldn&apos;t verify your session
+                  </div>
+                  <p className="mt-1.5 leading-relaxed text-muted-foreground">
+                    We could not load your account details right now, so guided
+                    specialist discovery is temporarily paused. Please try again
+                    or sign out and sign back in.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        void refreshIdentity()
+                      }}
+                    >
+                      Try again
+                    </Button>
+                    {isClerkSignedIn ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          void signOut()
+                        }}
+                      >
+                        Sign out
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : needsConsentConfirmation ? (
                 <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-xs text-foreground">
                   <div className="flex items-center gap-2 font-semibold">
                     <ShieldCheck
@@ -753,11 +807,15 @@ export function DiscoveryWorkspace({
                   value={draftMessage}
                   onChange={(e) => setDraftMessage(e.target.value)}
                   placeholder={
-                    !hasConsented
-                      ? 'Confirm the notice above to start…'
-                      : isEmergencyActive
-                        ? 'Chat paused while urgent safety notice is shown'
-                        : 'Describe your symptoms or ask a follow-up…'
+                    isIdentityLoading
+                      ? 'Checking your session…'
+                      : hasIdentityError
+                        ? 'Verify your session to start…'
+                        : !hasConsented
+                          ? 'Confirm the notice above to start…'
+                          : isEmergencyActive
+                            ? 'Chat paused while urgent safety notice is shown'
+                            : 'Describe your symptoms or ask a follow-up…'
                   }
                   aria-label="Describe your symptoms"
                   className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"

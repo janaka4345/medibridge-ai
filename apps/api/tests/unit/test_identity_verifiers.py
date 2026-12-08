@@ -235,3 +235,55 @@ def test_svix_signature_verifier_validates_signature_and_replay_window() -> None
 
     with pytest.raises(InvalidWebhookSignatureError):
         verifier.verify(payload, {"svix-id": svix_id}, now=now)
+
+
+@pytest.mark.unit
+def test_build_auth_verifier_derives_jwks_and_issuer_from_publishable_key() -> None:
+    from app.modules.identity.infrastructure.auth_verifiers import build_auth_verifier
+    from app.shared.config import Settings
+
+    encoded_domain = base64.b64encode(b"example.clerk.accounts.dev$").decode("ascii")
+    settings = Settings(
+        app_env="local",
+        auth_mode="clerk",
+        clerk_publishable_key=f"pk_test_{encoded_domain}",
+        clerk_jwks_url="",
+        clerk_issuer="",
+    )
+
+    verifier = build_auth_verifier(settings)
+    assert isinstance(verifier, ClerkJwksAuthVerifier)
+    assert verifier._jwks_url == "https://example.clerk.accounts.dev/.well-known/jwks.json"
+    assert verifier._issuer == "https://example.clerk.accounts.dev"
+    assert verifier._jwk_client is not None
+
+
+@pytest.mark.unit
+def test_build_auth_verifier_prefers_explicit_jwks_and_fails_closed_on_malformed_key() -> None:
+    from app.modules.identity.infrastructure.auth_verifiers import build_auth_verifier
+    from app.shared.config import Settings
+
+    encoded_domain = base64.b64encode(b"derived.clerk.accounts.dev$").decode("ascii")
+    explicit_settings = Settings(
+        app_env="local",
+        auth_mode="clerk",
+        clerk_publishable_key=f"pk_test_{encoded_domain}",
+        clerk_jwks_url="https://custom.clerk.example/.well-known/jwks.json",
+        clerk_issuer="https://custom.clerk.example",
+    )
+    explicit_verifier = build_auth_verifier(explicit_settings)
+    assert isinstance(explicit_verifier, ClerkJwksAuthVerifier)
+    assert explicit_verifier._jwks_url == "https://custom.clerk.example/.well-known/jwks.json"
+    assert explicit_verifier._issuer == "https://custom.clerk.example"
+
+    malformed_settings = Settings(
+        app_env="local",
+        auth_mode="clerk",
+        clerk_publishable_key="not-a-valid-key",
+        clerk_jwks_url="",
+        clerk_issuer="",
+    )
+    malformed_verifier = build_auth_verifier(malformed_settings)
+    assert isinstance(malformed_verifier, ClerkJwksAuthVerifier)
+    assert malformed_verifier._jwks_url == ""
+    assert malformed_verifier._jwk_client is None

@@ -40,6 +40,7 @@ from app.modules.catalog.infrastructure.e2e_seed import (
     HOSPITAL_NINEWELLS_ID,
     seed_e2e_catalog_fixtures,
 )
+from app.modules.catalog.infrastructure.full_seed import seed_full_catalog_fixtures
 from app.modules.catalog.infrastructure.repository import CatalogRepository
 from app.modules.catalog.presentation.routes import router as catalog_router
 
@@ -332,5 +333,6 @@ __all__ = [
     "search_doctors",
     "seed_canonical_specialties_and_aliases",
     "seed_e2e_catalog_fixtures",
+    "seed_full_catalog_fixtures",
     "touch_doctor_observation_heartbeat",
 ]

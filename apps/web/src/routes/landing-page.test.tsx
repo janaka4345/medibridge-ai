@@ -207,7 +207,9 @@ describe('LandingPageRoute (/landing-page)', () => {
     const historyLink = screen.getByRole('link', { name: /saved history/i })
     expect(historyLink.getAttribute('href')).toBe('/history')
     expect(
-      screen.getByText(/not a substitute for professional medical/i),
+      screen.getByText(
+        /not a substitute for professional clinical assessment/i,
+      ),
     ).toBeTruthy()
   })
 

@@ -707,12 +707,12 @@ export function LandingPage() {
           <p className="text-xs leading-relaxed text-muted-foreground">
             Clinical &amp; Provenance Disclaimer: MediBridge AI provides
             non-diagnostic Specialty Navigation and doctor directory information
-            for Sri Lanka. It is not a substitute for professional medical
-            advice, clinical assessment, or emergency care. Verified Profiles
-            reflect timestamped Sri Lanka Medical Council (SLMC) checks, and
-            Published Schedules reflect source-attributed observations rather
-            than guarantees of live slot availability. In an emergency, call
-            1990 (Suwa Seriya) or visit the nearest ETU.
+            for Sri Lanka. It is not a substitute for professional clinical
+            assessment or emergency care. Verified Profiles reflect timestamped
+            Sri Lanka Medical Council (SLMC) checks, and Published Schedules
+            reflect source-attributed observations rather than guarantees of
+            live slot availability. In an emergency, call 1990 (Suwa Seriya) or
+            visit the nearest ETU.
           </p>
         </div>
       </footer>

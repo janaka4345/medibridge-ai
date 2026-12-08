@@ -1,4 +1,8 @@
-import { Outlet, createRootRouteWithContext } from '@tanstack/react-router'
+import {
+  Outlet,
+  createRootRouteWithContext,
+  useRouterState,
+} from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
@@ -19,16 +23,26 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 })
 
 function RootComponent() {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  const isLandingPage =
+    pathname === '/landing-page' || pathname === '/landing-page/'
+
   return (
     <TanStackQueryProvider>
       <TooltipProvider>
         <AuthProvider>
-          <AppShell>
+          {isLandingPage ? (
             <Outlet />
-          </AppShell>
+          ) : (
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          )}
         </AuthProvider>
       </TooltipProvider>
-      {import.meta.env.DEV ? (
+      {import.meta.env.DEV && import.meta.env.MODE !== 'test' ? (
         <TanStackDevtools
           config={{
             position: 'bottom-right',

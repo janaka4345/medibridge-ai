@@ -416,4 +416,18 @@ describe('DiscoveryWorkspace', () => {
       '/directory?specialty=dermatology&district=Colombo',
     )
   })
+
+  it('sizes the chat message list to its own content so the chat input is not pushed down by a tall doctor list', () => {
+    mockUseIdentity.mockReturnValue(createIdentity())
+
+    renderWorkspace()
+
+    const messageList = screen.getByTestId('chat-message-list')
+    const input = screen.getByPlaceholderText(/describe your symptoms/i)
+    const chatForm = input.closest('form')
+
+    expect(messageList.className).not.toMatch(/\bflex-1\b/)
+    expect(chatForm).not.toBeNull()
+    expect(messageList.nextElementSibling).toBe(chatForm)
+  })
 })

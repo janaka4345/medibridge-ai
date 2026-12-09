@@ -624,7 +624,7 @@ export function DiscoveryWorkspace({
               </span>
             </div>
 
-            <div className="flex-1 space-y-4 overflow-y-auto p-5">
+            <div data-testid="chat-message-list" className="space-y-4 p-5">
               {isIdentityLoading ? (
                 <div
                   role="status"
@@ -798,7 +798,7 @@ export function DiscoveryWorkspace({
                 e.preventDefault()
                 handleSendMessage()
               }}
-              className="border-t border-border bg-muted/40 p-3"
+              className="border-t border-border bg-muted/40 p-3 lg:border-b"
             >
               <div className="flex gap-2">
                 <input
